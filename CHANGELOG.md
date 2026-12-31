@@ -2,6 +2,15 @@
 
 All notable changes to **Slab** (`slab-kde`) by **Rohan Gadakh** (`rohangadakh`) are documented here.
 
+## [1.2.7] - 2026-12-31
+
+- Removed the Deck shortcut button (`5cfdcb0`).
+- Added Kvantum `menuitem-toggled` so menu hover highlights render in both themes (GitHub Issue #7).
+- Added Plasma `widgets/menubaritem.svg` to fix Slab Dark Global Menu contrast (GitHub Issue #8).
+- Hardened `konsolerc`, `uninstall.sh`, and related KDE INI readers against keys before the first section header (GitHub Issue #9).
+- Added Kvantum `[ToolTip]` `frame=true` and aligned tooltip colors with `[Colors:Tooltip]` (GitHub Issue #10).
+- Switched Slab Dark active tabs to `#36301C` fill with `#FFE066` border and `#F4EFE6` text/close icon so symbolic tab icons stay readable.
+
 ## [1.2.6] - 2026-12-31
 
 - Hardened border sharpness and integer pixel-locked geometry across Slab icons, Aurorae buttons, Plasma Style widgets, and QML overlays, with concentric `BentoCard` corner radii matching outer/inner frames cleanly.
