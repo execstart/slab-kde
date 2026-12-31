@@ -157,7 +157,7 @@ if [[ -d "${ROOT_DIR}/previews/showcase" ]]; then
     cp -a "${ROOT_DIR}/previews/showcase/gallery" "${STAGE_DIR}/complete/${BUNDLE_ROOT}/previews/showcase/gallery"
   fi
 fi
-for docfile in install.sh uninstall.sh README.md CHANGELOG.md STORE_LISTING.md LAUNCH_CHECKLIST.md TRADEMARKS.md; do
+for docfile in install.sh uninstall.sh README.md CHANGELOG.md LAUNCH_CHECKLIST.md TRADEMARKS.md; do
   if [[ -f "${ROOT_DIR}/${docfile}" ]]; then
     cp -f "${ROOT_DIR}/${docfile}" "${STAGE_DIR}/complete/${BUNDLE_ROOT}/${docfile}"
   fi

@@ -1322,11 +1322,9 @@ def verify_v090_gates(v: Verifier) -> None:
         and "width: 64" in deck_main
         and "slab_wallpapers.py" in deck_main
         and "subPage === 4" in deck_main
-        and "subPage === 5" in deck_main
-        and "systemsettings kcm_keys" in deck_main
         and "id: wpGrid" in deck_main,
-        "slab.deck integrates clean header entry buttons, Wallpaper Picker, and Shortcuts sub-pages inside 376x374",
-        "slab.deck missing Wallpaper Picker or Shortcuts sub-page bindings",
+        "slab.deck integrates clean header entry button and Wallpaper Picker sub-page inside 376x374",
+        "slab.deck missing Wallpaper Picker sub-page bindings",
     )
 
     with tempfile.TemporaryDirectory() as tmp_home:
@@ -2122,7 +2120,6 @@ def verify_v096_gates(v: Verifier) -> None:
     )
     v.check(
         'fillColor: root.subPage === 4 ? root.yellowColor : (hdrWpMouse.containsMouse ? root.cHoverNeutral : root.surfaceColor)' in deck_main
-        and 'fillColor: root.subPage === 5 ? root.yellowColor : (hdrKeyMouse.containsMouse ? root.cHoverNeutral : root.surfaceColor)' in deck_main
         and deck_main.count("shadowOffset: 0") == 2
         and "width: 64\n                                    height: 32\n                                    radius: root.rCard\n                                    shadowOffset: 0" in deck_main
         and "width: 352\n                                            height: 76\n                                            radius: root.rCard\n                                            shadowOffset: 0" in deck_main
@@ -2917,9 +2914,9 @@ def verify_v103_gates(v: Verifier) -> None:
         v.check((icons_dir / icon_name).is_file(), f"Deck icon present: {icon_name}", f"Missing deck icon: {icon_name}")
     v.check(
         "width: 174" in deck_main
-        and "Item { width: 6; height: 1 }" in deck_main
-        and "visible: root.hasBat; width: 6" in deck_main,
-        "slab.deck main header keeps flush 352px row with uniform 6px chip/battery spacing and zero overflow",
+        and "Item { width: 8; height: 1 }" in deck_main
+        and "visible: root.hasBat; width: 8" in deck_main,
+        "slab.deck main header keeps flush 352px row with uniform 8px chip/battery spacing and zero overflow",
         "slab.deck main header spacing or switcher width regressed",
     )
 
@@ -3034,7 +3031,6 @@ def verify_v105_gates(v: Verifier) -> None:
     isl_satchip = radius_after(isl_main, "component SatChip")
     isl_pill = radius_after(isl_main, "id: mainPill")
     deck_wp_chip = radius_before(deck_main, "id: hdrWpMouse", span=1200)
-    deck_key_chip = radius_before(deck_main, "id: hdrKeyMouse", span=1200)
     deck_compact_seg = deck_main[deck_main.find("compactRepresentation: Item") :]
     deck_pill_radii = re.findall(r"radius:\s*([^\n]+)", deck_compact_seg)[:8]
     v.check(
@@ -3051,10 +3047,9 @@ def verify_v105_gates(v: Verifier) -> None:
         isl_satchip == "root.rCard"
         and isl_pill == "root.rCard"
         and deck_wp_chip == "root.rCard"
-        and deck_key_chip == "root.rCard"
         and deck_pill_radii.count("root.rCard") >= 2,
         "Control Center icon chips and Quick Menu pill match Dynamic Island SatChip/mainPill radius (root.rCard) exactly",
-        f"Chip/pill radii mismatch: isl_satchip={isl_satchip!r} isl_pill={isl_pill!r} deck_wp={deck_wp_chip!r} deck_key={deck_key_chip!r} deck_pill={deck_pill_radii!r}",
+        f"Chip/pill radii mismatch: isl_satchip={isl_satchip!r} isl_pill={isl_pill!r} deck_wp={deck_wp_chip!r} deck_pill={deck_pill_radii!r}",
     )
     v.check(
         "radius: root.rCtrl" not in deck_main and "radius: root.rCard - 3" in deck_main and int(rad.get("radius_card", 0)) - 3 == 7,
@@ -5161,7 +5156,6 @@ def verify_wave4_publication_gates(v: Verifier) -> None:
     install_txt = _wave4_read(ROOT_DIR / "install.sh")
     uninstall_txt = _wave4_read(ROOT_DIR / "uninstall.sh")
     readme_txt = _wave4_read(ROOT_DIR / "README.md")
-    store_txt = _wave4_read(ROOT_DIR / "STORE_LISTING.md")
     launch_txt = _wave4_read(ROOT_DIR / "LAUNCH_CHECKLIST.md")
     changelog_txt = _wave4_read(ROOT_DIR / "CHANGELOG.md")
 
@@ -5179,13 +5173,6 @@ def verify_wave4_publication_gates(v: Verifier) -> None:
         f"v{ver}" in readme_txt and all(f"v{s}" not in readme_txt for s in WAVE4_STALE_VERSIONS),
         f"README.md advertises exactly v{ver} with zero stale version banners",
         f"README.md version drift (expected v{ver}, no {', '.join('v' + s for s in WAVE4_STALE_VERSIONS)})",
-    )
-    v.check(
-        f"v{ver}" in store_txt
-        and f"slab-light-v{ver}-complete.tar.gz" in store_txt
-        and all(f"v{s}" not in store_txt for s in WAVE4_STALE_VERSIONS),
-        f"STORE_LISTING.md advertises v{ver} and slab-light-v{ver}-complete.tar.gz",
-        f"STORE_LISTING.md version/archive drift (expected v{ver})",
     )
     v.check(
         f"v{ver}" in launch_txt and all(f"v{s}" not in launch_txt for s in WAVE4_STALE_VERSIONS),
@@ -5262,7 +5249,7 @@ def verify_wave4_publication_gates(v: Verifier) -> None:
             if p.suffix.lower() not in scan_suffixes and p.name not in TEXT_BASENAMES:
                 continue
             _wave4_scan_pii(str(p.relative_to(ROOT_DIR)), _wave4_read(p), pii_hits)
-    for name in ("install.sh", "uninstall.sh", "README.md", "STORE_LISTING.md", "LAUNCH_CHECKLIST.md"):
+    for name in ("install.sh", "uninstall.sh", "README.md", "LAUNCH_CHECKLIST.md"):
         _wave4_scan_pii(name, _wave4_read(ROOT_DIR / name), pii_hits)
 
     if complete_archive.is_file():
@@ -5352,7 +5339,7 @@ def verify_wave4_publication_gates(v: Verifier) -> None:
             src_dir = ROOT_DIR / dirname
             if src_dir.is_dir():
                 shutil.copytree(src_dir, clean_tmp / dirname, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        for filename in ("install.sh", "uninstall.sh", "LICENSE", "TRADEMARKS.md", "README.md", "STORE_LISTING.md", "LAUNCH_CHECKLIST.md", "CHANGELOG.md", ".gitignore", ".gitattributes"):
+        for filename in ("install.sh", "uninstall.sh", "LICENSE", "TRADEMARKS.md", "README.md", "LAUNCH_CHECKLIST.md", "CHANGELOG.md", ".gitignore", ".gitattributes"):
             if (ROOT_DIR / filename).is_file():
                 shutil.copy2(ROOT_DIR / filename, clean_tmp / filename)
         clean_env = {k: val for k, val in os.environ.items() if k != "PYTHONPATH"}
@@ -8428,14 +8415,6 @@ def verify_v119_gates(v: Verifier) -> None:
         "Warm Obsidian" in sddm_dark_meta and "Warm Paper" not in sddm_dark_meta,
         "dist/sddm/slab-dark/metadata.desktop uses Warm Obsidian description",
         "Stale Warm Paper wording in SDDM dark metadata.desktop",
-    )
-    store_txt = (ROOT_DIR / "STORE_LISTING.md").read_text(encoding="utf-8")
-    tar_names = sorted(p.name for p in (ROOT_DIR / "release").glob("*.tar.gz"))
-    missing_store = [t for t in tar_names if t not in store_txt]
-    v.check(
-        len(tar_names) == 12 and not missing_store,
-        "STORE_LISTING.md lists all 12 verified release archives",
-        f"STORE_LISTING.md archive mismatch: count={len(tar_names)} missing={missing_store}",
     )
     v.check(
         not (ROOT_DIR / "dist/wallpapers/slab-dark").exists(),

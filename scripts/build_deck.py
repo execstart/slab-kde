@@ -1292,11 +1292,6 @@ PlasmoidItem {{
         wpOpenRefreshTimer.restart()
     }}
 
-    function openShortcutsSubPage() {{
-        stopSubPageTimers()
-        root.subPage = 5
-    }}
-
     function stripHtml(raw) {{
         var s = String(raw || "")
         s = s.replace(/<br\\s*\\/?>/gi, " ")
@@ -1948,7 +1943,7 @@ PlasmoidItem {{
                                     }}
                                 }}
 
-                                Item {{ width: 6; height: 1 }}
+                                Item {{ width: 8; height: 1 }}
 
                                 SlabBox {{
                                     width: 32
@@ -1974,33 +1969,7 @@ PlasmoidItem {{
                                     }}
                                 }}
 
-                                Item {{ width: 6; height: 1 }}
-
-                                SlabBox {{
-                                    width: 32
-                                    height: 32
-                                    radius: root.rCard
-                                    shadowOffset: 2
-                                    fillColor: root.subPage === 5 ? root.yellowColor : (hdrKeyMouse.containsMouse ? root.cHoverNeutral : root.surfaceColor)
-                                    borderColor: root.frameColor
-                                    borderWidth: 2
-                                    pressed: hdrKeyMouse.pressed
-                                    hovered: hdrKeyMouse.containsMouse
-                                    SlabIcon {{
-                                        width: 16
-                                        height: 16
-                                        anchors.centerIn: parent
-                                        source: Qt.resolvedUrl(root.subPage === 5 ? "../icons/shortcuts-ink.svg" : (root.isDark ? "../icons/shortcuts-ink-chalk.svg" : "../icons/shortcuts-ink.svg"))
-                                    }}
-                                    MouseArea {{
-                                        id: hdrKeyMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        onClicked: root.openShortcutsSubPage()
-                                    }}
-                                }}
-
-                                Item {{ visible: root.hasBat; width: 6; height: 1 }}
+                                Item {{ visible: root.hasBat; width: 8; height: 1 }}
 
                                 SlabBox {{
                                     visible: root.hasBat
@@ -4512,193 +4481,6 @@ PlasmoidItem {{
                         }}
                     }}
                 }}
-
-                Item {{
-                    x: 2
-                    y: 2
-                    width: deckAnimWrap.width
-                    height: deckAnimWrap.height
-                    visible: mainPager.activeSlot === 4 || mainPager.leavingSlot === 4
-                    enabled: mainPager.activeSlot === 4
-                    transform: Translate {{
-                        x: mainPager.activeSlot === 4 ? mainPager.activeOffset : (mainPager.leavingSlot === 4 ? mainPager.leavingOffset : 0)
-                    }}
-
-                    ColumnLayout {{
-                        anchors.fill: parent
-                        spacing: 8
-
-                        RowLayout {{
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 30
-                            spacing: 8
-
-                            SlabBox {{
-                                width: 30
-                                height: 30
-                                radius: root.rCard
-                                shadowOffset: 2
-                                fillColor: keyBackMouse.containsMouse ? root.selectionSoft : root.surfaceColor
-                                borderColor: root.frameColor
-                                borderWidth: 2
-                                pressed: keyBackMouse.pressed
-                                hovered: keyBackMouse.containsMouse
-                                SlabIcon {{
-                                    width: 16
-                                    height: 16
-                                    anchors.centerIn: parent
-                                    source: Qt.resolvedUrl((root.isDark ? "../icons/arrow-left-ink-chalk.svg" : "../icons/arrow-left-ink.svg"))
-                                }}
-                                MouseArea {{
-                                    id: keyBackMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    onClicked: root.subPage = 0
-                                }}
-                            }}
-
-                            Text {{
-                                Layout.fillWidth: true
-                                text: "Shortcuts"
-                                color: root.inkColor
-                                font.family: root.uiFont
-                                font.pixelSize: 14
-                                font.weight: Font.Bold
-                                font.hintingPreference: Font.PreferDefaultHinting
-                                renderType: Text.NativeRendering
-                            }}
-
-                            SlabBox {{
-                                width: keyCustTxt.implicitWidth + 18
-                                height: 30
-                                radius: root.rCard
-                                shadowOffset: 2
-                                fillColor: keyCustMouse.containsMouse ? root.selectionSoft : root.surfaceColor
-                                borderColor: root.frameColor
-                                borderWidth: 2
-                                pressed: keyCustMouse.pressed
-                                hovered: keyCustMouse.containsMouse
-                                Text {{
-                                    id: keyCustTxt
-                                    anchors.centerIn: parent
-                                    text: "Customize"
-                                    color: root.inkColor
-                                    font.family: root.monoFont
-                                    font.pixelSize: 10
-                                    font.weight: Font.Bold
-                                    font.hintingPreference: Font.PreferDefaultHinting
-                                    renderType: Text.NativeRendering
-                                }}
-                                MouseArea {{
-                                    id: keyCustMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    onClicked: {{
-                                        root.launchCommand("systemsettings kcm_keys")
-                                        root.expanded = false
-                                    }}
-                                }}
-                            }}
-                        }}
-
-                        Flickable {{
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            contentWidth: width
-                            contentHeight: scCol.implicitHeight + 16
-
-                            ColumnLayout {{
-                                id: scCol
-                                x: 2
-                                y: 2
-                                width: parent.width - 4
-                                spacing: 6
-
-                                Repeater {{
-                                    model: [
-                                        {{ sec: "SHELL", keys: "Super", label: "Application Menu (Kickoff)", accent: true }},
-                                        {{ sec: "", keys: "Alt + Space", label: "KRunner Spotlight", accent: false }},
-                                        {{ sec: "", keys: "Alt + Tab", label: "Slab Window Switcher", accent: false }},
-                                        {{ sec: "", keys: "Meta + W", label: "Desktop Overview", accent: false }},
-                                        {{ sec: "", keys: "Print", label: "Spectacle Screenshot", accent: false }},
-                                        {{ sec: "WINDOWS", keys: "Meta + L", label: "Lock Screen", accent: true }},
-                                        {{ sec: "", keys: "Meta + Left / Right", label: "Quick Tile Window", accent: false }},
-                                        {{ sec: "APPS", keys: "Ctrl + Alt + T", label: "Konsole Terminal", accent: true }},
-                                        {{ sec: "", keys: "Meta + E", label: "Dolphin Files", accent: false }}
-                                    ]
-
-                                    ColumnLayout {{
-                                        Layout.fillWidth: true
-                                        spacing: 4
-
-                                        Text {{
-                                            visible: modelData.sec.length > 0
-                                            Layout.topMargin: index === 0 ? 0 : 4
-                                            text: modelData.sec
-                                            color: root.mutedInk
-                                            font.family: root.monoFont
-                                            font.pixelSize: 10
-                                            font.weight: Font.Bold
-                                            font.hintingPreference: Font.PreferDefaultHinting
-                                            renderType: Text.NativeRendering
-                                        }}
-
-                                        Kirigami.ShadowedRectangle {{
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 30
-                                            radius: root.rCard
-                                            shadow.size: 0
-                                            color: root.surfaceColor
-                                            border.color: root.frameColor
-                                            border.width: 1
-
-                                            RowLayout {{
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 10
-                                                anchors.rightMargin: 8
-                                                spacing: 8
-
-                                                Text {{
-                                                    Layout.fillWidth: true
-                                                    text: modelData.label
-                                                    color: root.inkColor
-                                                    font.family: root.uiFont
-                                                    font.pixelSize: 12
-                                                    font.weight: Font.Medium
-                                                    font.hintingPreference: Font.PreferDefaultHinting
-                                                    renderType: Text.NativeRendering
-                                                    elide: Text.ElideRight
-                                                }}
-
-                                                Kirigami.ShadowedRectangle {{
-                                                    height: 20
-                                                    width: scKeyTxt.implicitWidth + 12
-                                                    radius: 6
-                                                    shadow.size: 0
-                                                    color: modelData.accent ? root.tintYellow : root.recessedColor
-                                                    border.color: root.frameColor
-                                                    border.width: 1
-                                                    Text {{
-                                                        id: scKeyTxt
-                                                        anchors.centerIn: parent
-                                                        text: modelData.keys
-                                                        color: modelData.accent ? root.cInkOnAccent : root.inkColor
-                                                        font.family: root.monoFont
-                                                        font.pixelSize: 10
-                                                        font.weight: Font.Bold
-                                                        font.hintingPreference: Font.PreferDefaultHinting
-                                                        renderType: Text.NativeRendering
-                                                    }}
-                                                }}
-                                            }}
-                                        }}
-                                    }}
-                                }}
-                            }}
-                        }}
-                    }}
-                }}
             }}
         }}
     }}
@@ -4928,7 +4710,6 @@ def build_all_deck(tokens: dict[str, Any], root: Path) -> list[Path]:
         "deck-ink.svg": ("SlidersHorizontalIcon", c["ink"], 2.0),
         "inbox-ok-ink.svg": ("TickDouble02Icon", c["ink_inactive"], 2.0),
         "wallpaper-ink.svg": ("Image01Icon", c["ink"], 2.0),
-        "shortcuts-ink.svg": ("CommandIcon", c["ink"], 2.0),
         "speaker-ink.svg": ("Speaker01Icon", c["ink"], 2.0),
         "headphones-ink.svg": ("HeadphonesIcon", c["ink"], 2.0),
         "close-ink.svg": ("Cancel01Icon", c["ink"], 2.0),
