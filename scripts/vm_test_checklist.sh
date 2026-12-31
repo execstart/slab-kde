@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Turnkey Fedora KDE / CachyOS KDE VM Test Runner for Slab Light (slab-light)
-# Installs safely without sudo, applies all 5 layers, restarts plasmashell,
-# captures Spectacle screenshots, and dumps Plasma/KWin diagnostics.
-# Author: Rohan Gadakh | License: GPL-3.0-or-later
 
 set -euo pipefail
 
@@ -36,16 +32,41 @@ bash "${ROOT_DIR}/install.sh" --with-extras --apply | tee -a "$LOG_FILE"
 echo "[2/5] Validating KPackage visibility..."
 {
   echo "--- kpackagetool6 Plasma/Theme ---"
-  kpackagetool6 --type Plasma/Theme --list 2>&1 | grep -i slab || echo "slab-light not listed"
-  echo "--- kpackagetool6 Plasma/Wallpaper ---"
-  kpackagetool6 --type Plasma/Wallpaper --list 2>&1 | grep -i slab || echo "slab-light wallpaper not listed"
+  if command -v kpackagetool6 >/dev/null 2>&1; then
+    kpackagetool6 --type Plasma/Theme --list 2>&1 | grep -i slab || echo "slab-light not listed"
+    echo "--- kpackagetool6 Plasma/Wallpaper ---"
+    kpackagetool6 --type Plasma/Wallpaper --list 2>&1 | grep -i slab || echo "slab-light wallpaper not listed"
+  else
+    echo "kpackagetool6 not found; skipped KPackage checks"
+  fi
   echo "--- plasma-apply-aurorae --list-themes ---"
-  if [[ -x /usr/libexec/plasma-apply-aurorae ]]; then
-    /usr/libexec/plasma-apply-aurorae --list-themes 2>&1 || true
+  AURORAE_APPLY_BIN="$(command -v plasma-apply-aurorae || true)"
+  if [[ -z "${AURORAE_APPLY_BIN}" ]]; then
+    for _acand in \
+      /usr/libexec/plasma-apply-aurorae \
+      /usr/lib64/libexec/plasma-apply-aurorae \
+      /usr/lib/libexec/plasma-apply-aurorae \
+      /usr/lib/*/libexec/plasma-apply-aurorae \
+      /usr/lib/plasma-apply-aurorae \
+      /usr/lib64/plasma-apply-aurorae; do
+      if [[ -x "${_acand}" ]]; then
+        AURORAE_APPLY_BIN="${_acand}"
+        break
+      fi
+    done
+  fi
+  if [[ -n "${AURORAE_APPLY_BIN}" ]]; then
+    "${AURORAE_APPLY_BIN}" --list-themes 2>&1 || true
+  else
+    echo "plasma-apply-aurorae not found; skipped Aurorae theme list"
   fi
   echo "--- kwinrc org.kde.kdecoration2 ---"
-  kreadconfig6 --file kwinrc --group org.kde.kdecoration2 --key library 2>&1 || true
-  kreadconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme 2>&1 || true
+  if command -v kreadconfig6 >/dev/null 2>&1; then
+    kreadconfig6 --file kwinrc --group org.kde.kdecoration2 --key library 2>&1 || true
+    kreadconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme 2>&1 || true
+  else
+    echo "kreadconfig6 not found; skipped kwinrc inspection"
+  fi
 } >> "$LOG_FILE"
 
 echo "[3/5] Restarting plasma-plasmashell.service cleanly..."

@@ -29,7 +29,7 @@ LAYOUT: tuple[tuple[str, int, int, int, int], ...] = (
     ("org.kde.slab.widget.clock", 0, 0, 400, 126),
     ("org.kde.slab.widget.media", 0, 138, 492, 208),
     ("org.kde.slab.widget.notes", 504, 0, 256, 346),
-    ("org.kde.slab.widget.timer", 0, 358, 248, 224),
+    ("org.kde.slab.widget.timer", 0, 358, 262, 238),
 )
 
 
@@ -98,7 +98,7 @@ def _qdbus_bin() -> str:
 
 def _c_env() -> dict[str, str]:
     env = os.environ.copy()
-    env["LC_ALL"] = "C"
+    env["LC_ALL"] = "C.UTF-8"
     env["LANG"] = "C"
     return env
 

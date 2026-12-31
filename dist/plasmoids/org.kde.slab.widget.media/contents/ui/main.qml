@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
@@ -169,10 +170,12 @@ PlasmoidItem {
                             source: root.mediaArtUrl
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
-                            sourceSize.width: 96
-                            sourceSize.height: 96
+                            sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                            sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                             visible: false
                             layer.enabled: true
+                            layer.smooth: true
+                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                         }
                         Rectangle {
                             id: albumMask
@@ -181,6 +184,8 @@ PlasmoidItem {
                             color: "#000000"
                             visible: false
                             layer.enabled: true
+                            layer.smooth: true
+                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                         }
                         MultiEffect {
                             anchors.fill: parent
@@ -234,6 +239,8 @@ PlasmoidItem {
                 Image {
                     anchors.fill: parent
                     source: Qt.resolvedUrl("../icons/tonearm.svg")
+                    sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                    sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                 }
@@ -257,7 +264,7 @@ PlasmoidItem {
                         color: root.cInkOnAccent
                         font.family: root.monoFont
                         font.pixelSize: 9
-                        font.weight: Font.ExtraBold
+                        font.weight: Font.Bold
                         font.hintingPreference: Font.PreferDefaultHinting
                         renderType: Text.NativeRendering
                     }
@@ -303,7 +310,7 @@ PlasmoidItem {
                 color: root.cInk
                 font.family: root.uiFont
                 font.pixelSize: 16
-                font.weight: Font.ExtraBold
+                font.weight: Font.Bold
                 font.hintingPreference: Font.PreferDefaultHinting
                 renderType: Text.NativeRendering
             }
@@ -345,7 +352,7 @@ PlasmoidItem {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: { if (root.trackLength <= 0) return; if (mprisLoader.item && mprisLoader.item.seekToFraction) mprisLoader.item.seekToFraction(mouse.x / width) }
+                    onClicked: function(mouse) { if (root.trackLength <= 0) return; if (mprisLoader.item && mprisLoader.item.seekToFraction) mprisLoader.item.seekToFraction(mouse.x / width) }
                 }
             }
             Text {
@@ -392,7 +399,7 @@ PlasmoidItem {
                         Behavior on x { NumberAnimation { duration: prevMouse.pressed ? 55 : 130; easing.type: prevMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on y { NumberAnimation { duration: prevMouse.pressed ? 55 : 130; easing.type: prevMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
-                        Image { anchors.centerIn: parent; width: 18; height: 18; source: Qt.resolvedUrl(root.isDark ? "../icons/prev-chalk.svg" : "../icons/prev.svg"); smooth: true }
+                        Image { anchors.centerIn: parent; width: 18; height: 18; source: Qt.resolvedUrl(root.isDark ? "../icons/prev-chalk.svg" : "../icons/prev.svg"); sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))); sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))); smooth: true }
                         MouseArea { id: prevMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (mprisLoader.item && mprisLoader.item.previous) mprisLoader.item.previous() }
                     }
                 }
@@ -413,7 +420,7 @@ PlasmoidItem {
                         Behavior on x { NumberAnimation { duration: playMouse.pressed ? 55 : 130; easing.type: playMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on y { NumberAnimation { duration: playMouse.pressed ? 55 : 130; easing.type: playMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
-                        Image { anchors.centerIn: parent; width: 20; height: 20; source: Qt.resolvedUrl(root.isPlaying ? "../icons/pause.svg" : "../icons/play.svg"); smooth: true }
+                        Image { anchors.centerIn: parent; width: 20; height: 20; source: Qt.resolvedUrl(root.isPlaying ? "../icons/pause.svg" : "../icons/play.svg"); sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))); sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))); smooth: true }
                         MouseArea { id: playMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (mprisLoader.item && mprisLoader.item.playPause) mprisLoader.item.playPause() }
                     }
                 }
@@ -434,7 +441,7 @@ PlasmoidItem {
                         Behavior on x { NumberAnimation { duration: nextMouse.pressed ? 55 : 130; easing.type: nextMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on y { NumberAnimation { duration: nextMouse.pressed ? 55 : 130; easing.type: nextMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
-                        Image { anchors.centerIn: parent; width: 18; height: 18; source: Qt.resolvedUrl(root.isDark ? "../icons/next-chalk.svg" : "../icons/next.svg"); smooth: true }
+                        Image { anchors.centerIn: parent; width: 18; height: 18; source: Qt.resolvedUrl(root.isDark ? "../icons/next-chalk.svg" : "../icons/next.svg"); sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))); sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))); smooth: true }
                         MouseArea { id: nextMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (mprisLoader.item && mprisLoader.item.next) mprisLoader.item.next() }
                     }
                 }
@@ -457,6 +464,8 @@ PlasmoidItem {
             width: 28
             height: 28
             source: Qt.resolvedUrl("../icons/compact.svg")
+            sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+            sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
             smooth: true
         }
     }

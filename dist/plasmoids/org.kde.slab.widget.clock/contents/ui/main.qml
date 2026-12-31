@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
@@ -46,8 +47,8 @@ PlasmoidItem {
     readonly property string weekdayText: Qt.formatDate(nowDate, "ddd").toUpperCase()
     readonly property string monthText: Qt.formatDate(nowDate, "MMM").toUpperCase()
     function saveClockFormat(nextUse24) {
-        var code = "import os,sys,tempfile,json; d=os.path.join(os.environ.get('XDG_STATE_HOME', os.path.expanduser('~/.local/state')), 'slab-light'); os.makedirs(d,exist_ok=True); p=os.path.join(d,'clock_format.json'); fd,t=tempfile.mkstemp(dir=d); os.write(fd,json.dumps({'use24Hour': sys.argv[1]=='true'}).encode()); os.close(fd); os.replace(t,p)"
-        clockFmtDs.connectSource("python3 -c " + shellQuote(code) + " " + (nextUse24 ? "true" : "false"))
+        var code = "import json,os,sys,tempfile\nd=os.path.join(os.environ.get('XDG_STATE_HOME',os.path.expanduser('~/.local/state')),'slab-light')\nos.makedirs(d,exist_ok=True)\np=os.path.join(d,'clock_format.json')\ndata=json.dumps({'use24Hour':sys.stdin.read().strip()=='true'}).encode('utf-8')\nfd,t=tempfile.mkstemp(dir=d,prefix='.clock_format.',suffix='.tmp')\ntry:\n with os.fdopen(fd,'wb') as fh:\n  fd=-1\n  fh.write(data)\n  fh.flush()\n  os.fsync(fh.fileno())\n os.replace(t,p)\nexcept BaseException:\n if fd>=0:\n  os.close(fd)\n try:\n  os.unlink(t)\n except OSError:\n  pass\n raise\n"
+        clockFmtDs.connectSource("printf '%s' " + shellQuote(nextUse24 ? "true" : "false") + " | python3 -c " + shellQuote(code))
     }
     Plasma5Support.DataSource {
         id: clockFmtDs
@@ -67,10 +68,41 @@ PlasmoidItem {
         implicitWidth: 400
         implicitHeight: 128
         Item {
+            id: flapWrap_6
             x: 6
             y: 1
             width: 100
             height: 100
+            property string targetDigit: root.hourText
+            property string shownDigit: ""
+            property string prevDigit: ""
+            property bool ready: false
+            property real flipProgress: 1.0
+
+            Component.onCompleted: {
+                shownDigit = targetDigit
+                prevDigit = targetDigit
+                ready = true
+                flipProgress = 1.0
+            }
+
+            onTargetDigitChanged: {
+                if (!ready || targetDigit === shownDigit) return
+                prevDigit = shownDigit
+                shownDigit = targetDigit
+                flipAnim_6.restart()
+            }
+
+            NumberAnimation {
+                id: flipAnim_6
+                target: flapWrap_6
+                property: "flipProgress"
+                from: 0.0
+                to: 1.0
+                duration: 300
+                easing.type: Easing.InOutCubic
+            }
+
             Rectangle {
                 x: 3
                 y: 3
@@ -88,22 +120,158 @@ PlasmoidItem {
                 border.width: 2
                 border.color: "#1C1B19"
                 clip: true
-                Rectangle {
-                    x: 2
-                    y: 2
-                    width: parent.width - 4
-                    height: 45
-                    topLeftRadius: 16
-                    topRightRadius: 16
-                    bottomLeftRadius: 0
-                    bottomRightRadius: 0
-                    color: Qt.rgba(1, 1, 1, 0.38)
+
+                Item {
+                    x: 0
+                    y: 0
+                    width: 96
+                    height: 48
+                    clip: true
+                    Rectangle {
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Rectangle {
+                            x: 2
+                            y: 2
+                            width: parent.width - 4
+                            height: 45
+                            topLeftRadius: 16
+                            topRightRadius: 16
+                            bottomLeftRadius: 0
+                            bottomRightRadius: 0
+                            color: Qt.rgba(1, 1, 1, 0.38)
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: flapWrap_6.shownDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }
+                    }
                 }
+
+                Item {
+                    x: 0
+                    y: 48
+                    width: 96
+                    height: 48
+                    clip: true
+                    Rectangle {
+                        y: -48
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Text {
+                            anchors.centerIn: parent
+                            text: flapWrap_6.flipProgress < 1.0 ? flapWrap_6.prevDigit : flapWrap_6.shownDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }
+                    }
+                }
+
+                Item {
+                    visible: flapWrap_6.flipProgress < 0.5
+                    x: 0
+                    y: 0
+                    width: 96
+                    height: 48
+                    clip: true
+                    transform: Scale {
+                        origin.x: 48
+                        origin.y: 48
+                        yScale: Math.max(0.01, 1.0 - flapWrap_6.flipProgress * 2.0)
+                    }
+                    Rectangle {
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Rectangle {
+                            x: 2
+                            y: 2
+                            width: parent.width - 4
+                            height: 45
+                            topLeftRadius: 16
+                            topRightRadius: 16
+                            bottomLeftRadius: 0
+                            bottomRightRadius: 0
+                            color: Qt.rgba(1, 1, 1, 0.38)
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: flapWrap_6.prevDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }
+                        Rectangle {
+                            width: 96
+                            height: 48
+                            color: "#1C1B19"
+                            opacity: Math.min(0.42, flapWrap_6.flipProgress * 0.84)
+                        }
+                    }
+                }
+
+                Item {
+                    visible: flapWrap_6.flipProgress >= 0.5 && flapWrap_6.flipProgress < 1.0
+                    x: 0
+                    y: 48
+                    width: 96
+                    height: 48
+                    clip: true
+                    transform: Scale {
+                        origin.x: 48
+                        origin.y: 0
+                        yScale: Math.max(0.01, (flapWrap_6.flipProgress - 0.5) * 2.0)
+                    }
+                    Rectangle {
+                        y: -48
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Text {
+                            anchors.centerIn: parent
+                            text: flapWrap_6.shownDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }
+                        Rectangle {
+                            y: 48
+                            width: 96
+                            height: 48
+                            color: "#1C1B19"
+                            opacity: Math.min(0.42, (1.0 - flapWrap_6.flipProgress) * 0.84)
+                        }
+                    }
+                }
+
                 Rectangle {
                     y: 47
                     width: parent.width
                     height: 2
                     color: Qt.rgba(0.11, 0.106, 0.098, 0.24)
+                    z: 20
                 }
                 Rectangle {
                     x: 2
@@ -112,6 +280,7 @@ PlasmoidItem {
                     height: 5
                     radius: 2
                     color: "#1C1B19"
+                    z: 25
                 }
                 Rectangle {
                     x: 89
@@ -120,16 +289,7 @@ PlasmoidItem {
                     height: 5
                     radius: 2
                     color: "#1C1B19"
-                }
-                Text {
-                    anchors.centerIn: parent
-                    text: root.hourText
-                    color: "#1C1B19"
-                    font.family: root.monoFont
-                    font.pixelSize: 50
-                    font.weight: Font.Bold
-                    font.hintingPreference: Font.PreferDefaultHinting
-                    renderType: Text.NativeRendering
+                    z: 25
                 }
                 Rectangle {
                     anchors.fill: parent
@@ -150,7 +310,7 @@ PlasmoidItem {
                 height: 10
                 radius: 5
                 color: "#FFE066"
-                border.width: 1.8
+                border.width: 2
                 border.color: "#1C1B19"
                 opacity: root.colonOn ? 1.0 : 0.28
                 Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
@@ -160,17 +320,48 @@ PlasmoidItem {
                 height: 10
                 radius: 5
                 color: "#FFE066"
-                border.width: 1.8
+                border.width: 2
                 border.color: "#1C1B19"
                 opacity: root.colonOn ? 1.0 : 0.28
                 Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
             }
         }
         Item {
+            id: flapWrap_124
             x: 124
             y: 1
             width: 100
             height: 100
+            property string targetDigit: root.minText
+            property string shownDigit: ""
+            property string prevDigit: ""
+            property bool ready: false
+            property real flipProgress: 1.0
+
+            Component.onCompleted: {
+                shownDigit = targetDigit
+                prevDigit = targetDigit
+                ready = true
+                flipProgress = 1.0
+            }
+
+            onTargetDigitChanged: {
+                if (!ready || targetDigit === shownDigit) return
+                prevDigit = shownDigit
+                shownDigit = targetDigit
+                flipAnim_124.restart()
+            }
+
+            NumberAnimation {
+                id: flipAnim_124
+                target: flapWrap_124
+                property: "flipProgress"
+                from: 0.0
+                to: 1.0
+                duration: 300
+                easing.type: Easing.InOutCubic
+            }
+
             Rectangle {
                 x: 3
                 y: 3
@@ -188,22 +379,158 @@ PlasmoidItem {
                 border.width: 2
                 border.color: "#1C1B19"
                 clip: true
-                Rectangle {
-                    x: 2
-                    y: 2
-                    width: parent.width - 4
-                    height: 45
-                    topLeftRadius: 16
-                    topRightRadius: 16
-                    bottomLeftRadius: 0
-                    bottomRightRadius: 0
-                    color: Qt.rgba(1, 1, 1, 0.38)
+
+                Item {
+                    x: 0
+                    y: 0
+                    width: 96
+                    height: 48
+                    clip: true
+                    Rectangle {
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Rectangle {
+                            x: 2
+                            y: 2
+                            width: parent.width - 4
+                            height: 45
+                            topLeftRadius: 16
+                            topRightRadius: 16
+                            bottomLeftRadius: 0
+                            bottomRightRadius: 0
+                            color: Qt.rgba(1, 1, 1, 0.38)
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: flapWrap_124.shownDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }
+                    }
                 }
+
+                Item {
+                    x: 0
+                    y: 48
+                    width: 96
+                    height: 48
+                    clip: true
+                    Rectangle {
+                        y: -48
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Text {
+                            anchors.centerIn: parent
+                            text: flapWrap_124.flipProgress < 1.0 ? flapWrap_124.prevDigit : flapWrap_124.shownDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }
+                    }
+                }
+
+                Item {
+                    visible: flapWrap_124.flipProgress < 0.5
+                    x: 0
+                    y: 0
+                    width: 96
+                    height: 48
+                    clip: true
+                    transform: Scale {
+                        origin.x: 48
+                        origin.y: 48
+                        yScale: Math.max(0.01, 1.0 - flapWrap_124.flipProgress * 2.0)
+                    }
+                    Rectangle {
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Rectangle {
+                            x: 2
+                            y: 2
+                            width: parent.width - 4
+                            height: 45
+                            topLeftRadius: 16
+                            topRightRadius: 16
+                            bottomLeftRadius: 0
+                            bottomRightRadius: 0
+                            color: Qt.rgba(1, 1, 1, 0.38)
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: flapWrap_124.prevDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }
+                        Rectangle {
+                            width: 96
+                            height: 48
+                            color: "#1C1B19"
+                            opacity: Math.min(0.42, flapWrap_124.flipProgress * 0.84)
+                        }
+                    }
+                }
+
+                Item {
+                    visible: flapWrap_124.flipProgress >= 0.5 && flapWrap_124.flipProgress < 1.0
+                    x: 0
+                    y: 48
+                    width: 96
+                    height: 48
+                    clip: true
+                    transform: Scale {
+                        origin.x: 48
+                        origin.y: 0
+                        yScale: Math.max(0.01, (flapWrap_124.flipProgress - 0.5) * 2.0)
+                    }
+                    Rectangle {
+                        y: -48
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Text {
+                            anchors.centerIn: parent
+                            text: flapWrap_124.shownDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }
+                        Rectangle {
+                            y: 48
+                            width: 96
+                            height: 48
+                            color: "#1C1B19"
+                            opacity: Math.min(0.42, (1.0 - flapWrap_124.flipProgress) * 0.84)
+                        }
+                    }
+                }
+
                 Rectangle {
                     y: 47
                     width: parent.width
                     height: 2
                     color: Qt.rgba(0.11, 0.106, 0.098, 0.24)
+                    z: 20
                 }
                 Rectangle {
                     x: 2
@@ -212,6 +539,7 @@ PlasmoidItem {
                     height: 5
                     radius: 2
                     color: "#1C1B19"
+                    z: 25
                 }
                 Rectangle {
                     x: 89
@@ -220,16 +548,7 @@ PlasmoidItem {
                     height: 5
                     radius: 2
                     color: "#1C1B19"
-                }
-                Text {
-                    anchors.centerIn: parent
-                    text: root.minText
-                    color: "#1C1B19"
-                    font.family: root.monoFont
-                    font.pixelSize: 50
-                    font.weight: Font.Bold
-                    font.hintingPreference: Font.PreferDefaultHinting
-                    renderType: Text.NativeRendering
+                    z: 25
                 }
                 Rectangle {
                     anchors.fill: parent
@@ -310,7 +629,7 @@ PlasmoidItem {
                     color: root.cInkOnAccent
                     font.family: root.monoFont
                     font.pixelSize: 10
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -321,7 +640,7 @@ PlasmoidItem {
                     color: root.cInk
                     font.family: root.monoFont
                     font.pixelSize: 26
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -379,7 +698,7 @@ PlasmoidItem {
                     color: root.cInk
                     font.family: root.monoFont
                     font.pixelSize: 9
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -401,6 +720,8 @@ PlasmoidItem {
             width: 28
             height: 28
             source: Qt.resolvedUrl("../icons/compact.svg")
+            sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+            sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
             smooth: true
         }
     }

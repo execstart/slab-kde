@@ -4,7 +4,7 @@
   <g transform="translate(24 0) scale(-1 1)">
     <g>
       <path d="M 3 9 H 7 L 12 5 V 19 L 7 15 H 3 Z" fill="currentColor" class="ColorScheme-Text"/>
-      <path d="M 15 8 L 22 15 M 22 8 L 15 15" fill="none" stroke="#FFE066" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter"/>
+      <path d="M 15 8 L 22 15 M 22 8 L 15 15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" class="ColorScheme-Text"/>
     </g>
   </g>
 </svg>

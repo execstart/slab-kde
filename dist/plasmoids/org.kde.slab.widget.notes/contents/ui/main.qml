@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
@@ -33,7 +34,7 @@ PlasmoidItem {
     readonly property color cHoverNeutral: isDark ? "#33302B" : "#FFF3BF"
     readonly property string monoFont: "JetBrains Mono"
     readonly property string uiFont: "Plus Jakarta Sans"
-    readonly property string plannerScript: Qt.resolvedUrl("../scripts/slab_planner.py").toString().replace("file://", "")
+    readonly property string plannerScript: (function() { var s = Qt.resolvedUrl("../scripts/slab_planner.py").toString(); if (s.indexOf("file://") === 0) s = s.substring(7); try { return decodeURIComponent(s) } catch (e) { return s } })()
     function shellQuote(s) {
         return "'" + String(s).replace(/'/g, "'\\''") + "'"
     }
@@ -43,14 +44,57 @@ PlasmoidItem {
     property string scratchDraft: ""
     property bool scratchSavedVisible: false
     function plannerCmd(rest) {
-        var base = "python3 " + shellQuote(plannerScript)
-        var xdg = "python3 \"$HOME/.local/share/slab-light/scripts/slab_planner.py\""
-        var cmd = "(test -f \"$HOME/.local/share/slab-light/scripts/slab_planner.py\" && " + xdg + ") || " + base
-        return cmd + " " + rest
+        var base = "python3 " + shellQuote(plannerScript) + " " + rest
+        var xdgPath = "${XDG_DATA_HOME:-$HOME/.local/share}/slab-light/scripts/slab_planner.py"
+        var xdg = "python3 \"" + xdgPath + "\" " + rest
+        return "if test -f \"" + xdgPath + "\"; then " + xdg + "; else " + base + "; fi"
+    }
+    function encodeUtf8Base64(text) {
+        var s = String(text || "")
+        var utf8 = []
+        for (var i = 0; i < s.length; i++) {
+            var code = s.charCodeAt(i)
+            if (code < 0x80) {
+                utf8.push(code)
+            } else if (code < 0x800) {
+                utf8.push(0xC0 | (code >> 6), 0x80 | (code & 0x3F))
+            } else if (code >= 0xD800 && code <= 0xDBFF && i + 1 < s.length) {
+                var next = s.charCodeAt(i + 1)
+                if (next >= 0xDC00 && next <= 0xDFFF) {
+                    code = 0x10000 + (((code - 0xD800) << 10) | (next - 0xDC00))
+                    i++
+                    utf8.push(0xF0 | (code >> 18), 0x80 | ((code >> 12) & 0x3F), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F))
+                } else {
+                    utf8.push(0xEF, 0xBF, 0xBD)
+                }
+            } else if (code >= 0xD800 && code <= 0xDFFF) {
+                utf8.push(0xEF, 0xBF, 0xBD)
+            } else {
+                utf8.push(0xE0 | (code >> 12), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F))
+            }
+        }
+        var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        var out = ""
+        for (var j = 0; j < utf8.length; j += 3) {
+            var b0 = utf8[j]
+            var hasB1 = (j + 1) < utf8.length
+            var hasB2 = (j + 2) < utf8.length
+            var b1 = hasB1 ? utf8[j + 1] : 0
+            var b2 = hasB2 ? utf8[j + 2] : 0
+            var triplet = (b0 << 16) | (b1 << 8) | b2
+            out += alphabet.charAt((triplet >> 18) & 0x3F)
+            out += alphabet.charAt((triplet >> 12) & 0x3F)
+            out += hasB1 ? alphabet.charAt((triplet >> 6) & 0x3F) : "="
+            out += hasB2 ? alphabet.charAt(triplet & 0x3F) : "="
+        }
+        return out
     }
     function saveScratchFile() {
-        var code = "import os,sys,tempfile; d=os.path.join(os.environ.get('XDG_DATA_HOME', os.path.expanduser('~/.local/share')), 'slab-light'); os.makedirs(d,exist_ok=True); p=os.path.join(d,'scratch_note.txt'); fd,t=tempfile.mkstemp(dir=d); os.write(fd,sys.argv[1].encode()); os.close(fd); os.replace(t,p)"
-        scratchDs.connectSource("python3 -c " + shellQuote(code) + " " + shellQuote(root.scratchDraft))
+        var b64 = ""
+        try { b64 = encodeUtf8Base64(root.scratchDraft) } catch (e) { return }
+        if (b64.length > 120000) return
+        var code = "import base64,os,sys,tempfile\nd=os.path.join(os.environ.get('XDG_DATA_HOME',os.path.expanduser('~/.local/share')),'slab-light')\nos.makedirs(d,exist_ok=True)\np=os.path.join(d,'scratch_note.txt')\ndata=base64.b64decode(sys.stdin.buffer.read().strip(),validate=True)\nfd,t=tempfile.mkstemp(dir=d,prefix='.scratch_note.',suffix='.tmp')\ntry:\n with os.fdopen(fd,'wb') as fh:\n  fd=-1\n  fh.write(data)\n  fh.flush()\n  os.fsync(fh.fileno())\n os.replace(t,p)\nexcept BaseException:\n if fd>=0:\n  os.close(fd)\n try:\n  os.unlink(t)\n except OSError:\n  pass\n raise\n"
+        scratchDs.connectSource("printf '%s' " + shellQuote(b64) + " | python3 -c " + shellQuote(code))
     }
     function plannerRun(rest) { plannerDs.connectSource(plannerCmd(rest)) }
     function applyPlanner(obj) {
@@ -112,9 +156,9 @@ PlasmoidItem {
             Rectangle {
                 required property int index
                 x: 36 + index * 40
-                y: 2
+                y: 8
                 width: 11
-                height: 18
+                height: 29
                 radius: 6
                 color: Qt.rgba(0, 0, 0, 0)
                 border.width: 2
@@ -179,7 +223,7 @@ PlasmoidItem {
                 color: root.cInkOnAccent
                 font.family: root.monoFont
                 font.pixelSize: 11
-                font.weight: Font.ExtraBold
+                font.weight: Font.Bold
                 font.hintingPreference: Font.PreferDefaultHinting
                 renderType: Text.NativeRendering
             }
@@ -198,7 +242,7 @@ PlasmoidItem {
                     color: root.cInkOnAccent
                     font.family: root.monoFont
                     font.pixelSize: 9
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -230,14 +274,16 @@ PlasmoidItem {
                                 height: 16
                                 radius: 4
                                 color: modelData.done ? "#63E6BE" : root.cCard
-                                border.width: modelData.done ? 1.5 : 1.5
+                                border.width: modelData.done ? 2 : 1
                                 border.color: modelData.done ? "#1C1B19" : root.cBorder
                                 Image {
                                     anchors.centerIn: parent
-                                    width: 11
-                                    height: 11
+                                    width: 12
+                                    height: 12
                                     visible: modelData.done
                                     source: Qt.resolvedUrl("../icons/check.svg")
+                                    sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                                    sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                                     smooth: true
                                 }
                                 MouseArea {
@@ -274,7 +320,9 @@ PlasmoidItem {
                                     width: 12
                                     height: 12
                                     opacity: delMouse.containsMouse ? 1.0 : 0.55
-                                    source: Qt.resolvedUrl(root.isDark ? "../icons/close-chalk.svg" : "../icons/close.svg")
+                                    source: Qt.resolvedUrl((root.isDark && !delMouse.containsMouse) ? "../icons/close-chalk.svg" : "../icons/close.svg")
+                                    sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                                    sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                                     smooth: true
                                 }
                                 MouseArea {
@@ -330,7 +378,7 @@ PlasmoidItem {
                     color: root.cInkMuted
                     font.family: root.monoFont
                     font.pixelSize: 9
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -347,24 +395,75 @@ PlasmoidItem {
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
-                QQC2.TextArea {
-                    id: scratchArea
+                Flickable {
+                    id: scratchFlick
                     x: 8
                     y: 24
                     width: 217
                     height: 52
-                    color: root.cInk
-                    font.family: root.uiFont
-                    font.pixelSize: 12
-                    wrapMode: TextEdit.Wrap
-                    background: Rectangle { color: Qt.rgba(0, 0, 0, 0) }
-                    Component.onCompleted: {
-                        var savedNote = String(Plasmoid.configuration.scratchNote || "")
-                        if (savedNote.length > 0) { root.scratchUpdating = true; text = savedNote; root.scratchUpdating = false }
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+                    contentWidth: width
+                    contentHeight: Math.max(height, scratchArea.implicitHeight)
+                    interactive: contentHeight > height
+                    onContentHeightChanged: {
+                        var maxY = Math.max(0, contentHeight - height)
+                        if (contentY > maxY) contentY = maxY
                     }
-                    onTextChanged: {
-                        root.scratchDraft = text
-                        if (!root.scratchUpdating) scratchDebounce.restart()
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {
+                        id: scratchScrollBar
+                        policy: scratchFlick.contentHeight > scratchFlick.height ? QQC2.ScrollBar.AlwaysOn : QQC2.ScrollBar.AlwaysOff
+                        width: 4
+                        anchors.right: parent.right
+                        contentItem: Rectangle {
+                            implicitWidth: 4
+                            radius: 2
+                            color: root.cBorder
+                            opacity: scratchScrollBar.active ? 0.85 : 0.45
+                        }
+                        background: Item {}
+                    }
+                    QQC2.TextArea {
+                        id: scratchArea
+                        width: scratchFlick.width - 8
+                        height: Math.max(scratchFlick.height, implicitHeight)
+                        leftPadding: 2
+                        rightPadding: 2
+                        topPadding: 2
+                        bottomPadding: 4
+                        color: root.cInk
+                        font.family: root.uiFont
+                        font.pixelSize: 12
+                        wrapMode: TextEdit.Wrap
+                        textFormat: TextEdit.PlainText
+                        selectByMouse: true
+                        background: Rectangle { color: Qt.rgba(0, 0, 0, 0) }
+                        onCursorRectangleChanged: {
+                            if (scratchFlick.contentHeight <= scratchFlick.height) return
+                            var cy = cursorRectangle.y
+                            var ch = cursorRectangle.height
+                            var maxY = Math.max(0, scratchFlick.contentHeight - scratchFlick.height)
+                            if (cy < scratchFlick.contentY) {
+                                scratchFlick.contentY = Math.max(0, cy)
+                            } else if (cy + ch > scratchFlick.contentY + scratchFlick.height) {
+                                scratchFlick.contentY = Math.min(maxY, cy + ch - scratchFlick.height + 4)
+                            }
+                        }
+                        Component.onCompleted: {
+                            var savedNote = String(Plasmoid.configuration.scratchNote || "")
+                            if (savedNote.length > 0 && text !== savedNote) {
+                                root.scratchUpdating = true
+                                root.scratchDraft = savedNote
+                                deselect()
+                                text = savedNote
+                                root.scratchUpdating = false
+                            }
+                        }
+                        onTextChanged: {
+                            root.scratchDraft = text
+                            if (!root.scratchUpdating) scratchDebounce.restart()
+                        }
                     }
                 }
             }
@@ -392,7 +491,7 @@ PlasmoidItem {
                         background: Rectangle { color: Qt.rgba(0, 0, 0, 0) }
                         onAccepted: {
                             var t = text.trim()
-                            if (t.length > 0) { root.plannerRun("add-task " + root.shellQuote(t)); text = "" }
+                            if (t.length > 0) { root.plannerRun("add-task " + root.shellQuote(t)); deselect(); clear() }
                         }
                     }
                 }
@@ -417,7 +516,7 @@ PlasmoidItem {
                         radius: 8
                         x: addBtnMouse.pressed ? 2 : (addBtnMouse.containsMouse ? -1 : 0)
                         y: addBtnMouse.pressed ? 2 : (addBtnMouse.containsMouse ? -1 : 0)
-                        color: addBtnMouse.containsMouse ? "#FFE066" : "#FFE066"
+                        color: addBtnMouse.containsMouse ? "#FFEB99" : "#FFE066"
                         border.width: 2
                         border.color: "#1C1B19"
                         Behavior on x { NumberAnimation { duration: addBtnMouse.pressed ? 55 : 130; easing.type: addBtnMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
@@ -427,6 +526,8 @@ PlasmoidItem {
                             width: 16
                             height: 16
                             source: Qt.resolvedUrl("../icons/plus.svg")
+                            sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                            sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                             smooth: true
                         }
                         MouseArea {
@@ -436,7 +537,7 @@ PlasmoidItem {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 var t = addField.text.trim()
-                                if (t.length > 0) { root.plannerRun("add-task " + root.shellQuote(t)); addField.text = "" }
+                                if (t.length > 0) { root.plannerRun("add-task " + root.shellQuote(t)); addField.deselect(); addField.clear() }
                             }
                         }
                     }
@@ -460,6 +561,8 @@ PlasmoidItem {
             width: 28
             height: 28
             source: Qt.resolvedUrl("../icons/compact.svg")
+            sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+            sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
             smooth: true
         }
     }

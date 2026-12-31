@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
@@ -47,11 +48,12 @@ PlasmoidItem {
     readonly property bool isSw: benchMode === "SW"
     readonly property real swElapsedMs: swRunning ? (swBaseMs + Math.max(0, nowMs - swStartMs)) : swBaseMs
     readonly property real timerRemainingMs: timerRunning ? Math.max(0, timerBaseMs - (nowMs - timerStartMs)) : timerBaseMs
-    readonly property string timerStateScript: Qt.resolvedUrl("../scripts/slab_timer_state.py").toString().replace("file://", "")
+    readonly property string timerStateScript: (function() { var s = Qt.resolvedUrl("../scripts/slab_timer_state.py").toString(); if (s.indexOf("file://") === 0) s = s.substring(7); try { return decodeURIComponent(s) } catch (e) { return s } })()
     function stateCmd(rest) {
         var base = "python3 " + shellQuote2(timerStateScript) + " " + rest
-        var xdg = "python3 \"$HOME/.local/share/slab-light/scripts/slab_timer_state.py\" " + rest
-        return "(test -f \"$HOME/.local/share/slab-light/scripts/slab_timer_state.py\" && " + xdg + ") || " + base
+        var xdgPath = "${XDG_DATA_HOME:-$HOME/.local/share}/slab-light/scripts/slab_timer_state.py"
+        var xdg = "python3 \"" + xdgPath + "\" " + rest
+        return "(test -f \"" + xdgPath + "\" && " + xdg + ") || " + base
     }
     function pushCmd(rest) {
         pendingUntil = Date.now() + 1200
@@ -231,6 +233,8 @@ PlasmoidItem {
                 width: 16
                 height: 16
                 source: Qt.resolvedUrl("../icons/timer.svg")
+                sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                 smooth: true
             }
             Text {
@@ -240,7 +244,7 @@ PlasmoidItem {
                 color: root.cInkOnAccent
                 font.family: root.monoFont
                 font.pixelSize: 10
-                font.weight: Font.ExtraBold
+                font.weight: Font.Bold
                 font.hintingPreference: Font.PreferDefaultHinting
                 renderType: Text.NativeRendering
             }
@@ -269,7 +273,7 @@ PlasmoidItem {
                                 color: root.isSw ? "#FFE066" : root.cInkOnAccent
                                 font.family: root.monoFont
                                 font.pixelSize: 9
-                                font.weight: Font.ExtraBold
+                                font.weight: Font.Bold
                                 font.hintingPreference: Font.PreferDefaultHinting
                                 renderType: Text.NativeRendering
                             }
@@ -286,7 +290,7 @@ PlasmoidItem {
                                 color: root.isSw ? root.cInkOnAccent : "#FFE066"
                                 font.family: root.monoFont
                                 font.pixelSize: 9
-                                font.weight: Font.ExtraBold
+                                font.weight: Font.Bold
                                 font.hintingPreference: Font.PreferDefaultHinting
                                 renderType: Text.NativeRendering
                             }
@@ -328,7 +332,7 @@ PlasmoidItem {
                     color: root.cInkMuted
                     font.family: root.monoFont
                     font.pixelSize: 9
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -353,7 +357,7 @@ PlasmoidItem {
                         color: root.cInk
                         font.family: root.monoFont
                         font.pixelSize: 36
-                        font.weight: Font.ExtraBold
+                        font.weight: Font.Bold
                         font.hintingPreference: Font.PreferDefaultHinting
                         renderType: Text.NativeRendering
                     }
@@ -365,7 +369,7 @@ PlasmoidItem {
                         color: root.isDark ? "#FFC078" : "#C94C18"
                         font.family: root.monoFont
                         font.pixelSize: 19
-                        font.weight: Font.ExtraBold
+                        font.weight: Font.Bold
                         font.hintingPreference: Font.PreferDefaultHinting
                         renderType: Text.NativeRendering
                     }
@@ -427,7 +431,7 @@ PlasmoidItem {
                                 color: root.lapItems.length > 0 ? root.cInkOnAccent : root.cInkMuted
                                 font.family: root.monoFont
                                 font.pixelSize: 9
-                                font.weight: Font.ExtraBold
+                                font.weight: Font.Bold
                                 font.hintingPreference: Font.PreferDefaultHinting
                                 renderType: Text.NativeRendering
                             }
@@ -476,7 +480,7 @@ PlasmoidItem {
                                 color: root.statePresetMin === modelData ? root.cInkOnAccent : root.cInk
                                 font.family: root.monoFont
                                 font.pixelSize: 11
-                                font.weight: Font.ExtraBold
+                                font.weight: Font.Bold
                                 font.hintingPreference: Font.PreferDefaultHinting
                                 renderType: Text.NativeRendering
                             }
@@ -518,7 +522,7 @@ PlasmoidItem {
                         color: root.cInkOnAccent
                         font.family: root.monoFont
                         font.pixelSize: 12
-                        font.weight: Font.ExtraBold
+                        font.weight: Font.Bold
                         font.hintingPreference: Font.PreferDefaultHinting
                         renderType: Text.NativeRendering
                     }
@@ -562,7 +566,7 @@ PlasmoidItem {
                             color: root.isSw && root.swRunning ? root.cInkOnAccent : root.cInk
                             font.family: root.monoFont
                             font.pixelSize: 12
-                            font.weight: Font.ExtraBold
+                            font.weight: Font.Bold
                             font.hintingPreference: Font.PreferDefaultHinting
                             renderType: Text.NativeRendering
                         }
@@ -594,6 +598,8 @@ PlasmoidItem {
             width: 28
             height: 28
             source: Qt.resolvedUrl("../icons/compact.svg")
+            sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+            sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
             smooth: true
         }
     }

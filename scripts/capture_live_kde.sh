@@ -9,19 +9,36 @@ if [[ ! -x "${PY_BIN}" ]]; then
   PY_BIN="python3"
 fi
 
+QDBUS_BIN="$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || true)"
+if [[ -z "${QDBUS_BIN}" ]]; then
+  echo "ERROR: qdbus6, qdbus-qt6, or qdbus is required." >&2
+  exit 1
+fi
+
+TMP_DIR="$(mktemp -d -t slab-capture-XXXXXX)"
+DARK_PID=""
+cleanup() {
+  if [[ -n "${DARK_PID}" ]]; then
+    kill "${DARK_PID}" 2>/dev/null || true
+    wait "${DARK_PID}" 2>/dev/null || true
+  fi
+  rm -rf "${TMP_DIR}"
+}
+trap cleanup EXIT
+
 rm -rf "${OUT_DIR}"
 mkdir -p "${OUT_DIR}"
 
 ACTIVE_PLASMA_PID="$(systemctl --user show plasma-plasmashell.service --property=MainPID --value 2>/dev/null || echo "")"
 if [[ -z "${ACTIVE_PLASMA_PID}" || "${ACTIVE_PLASMA_PID}" == "0" ]]; then
-  ACTIVE_PLASMA_PID="$(pgrep -u "${USER}" -x plasmashell | head -n1 || echo "")"
+  ACTIVE_PLASMA_PID="$(pgrep -u "${USER:-$(id -un)}" -x plasmashell | head -n1 || echo "")"
 fi
 echo "[capture] Phase 8 Loop ${LOOP_NUM} | plasmashell MainPID=${ACTIVE_PLASMA_PID:-unknown}"
 
 "${PY_BIN}" "${ROOT_DIR}/scripts/slab_net_bt.py" status > "${OUT_DIR}/slab_net_bt_status.json"
 "${PY_BIN}" "${ROOT_DIR}/scripts/slab_weather.py" > "${OUT_DIR}/slab_weather.json"
 
-IDS_RAW="$(qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+IDS_RAW="$("${QDBUS_BIN}" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
 var ps = panels();
 var out = [];
 for (var i = 0; i < ps.length; i++) {
@@ -37,11 +54,11 @@ ISLAND_ID="$(echo "${IDS_RAW}" | tr ',' '\n' | awk -F: '$1=="island"{print $2; e
 DECK_ID="$(echo "${IDS_RAW}" | tr ',' '\n' | awk -F: '$1=="deck"{print $2; exit}')"
 echo "[capture] Applet IDs: island=${ISLAND_ID} deck=${DECK_ID}"
 
-CUR_DESK="$(qdbus-qt6 org.kde.KWin /KWin currentDesktop 2>/dev/null || echo 1)"
-qdbus-qt6 org.kde.KWin /KWin setCurrentDesktop 2 >/dev/null 2>&1 || true
+CUR_DESK="$("${QDBUS_BIN}" org.kde.KWin /KWin currentDesktop 2>/dev/null || echo 1)"
+"${QDBUS_BIN}" org.kde.KWin /KWin setCurrentDesktop 2 >/dev/null 2>&1 || true
 sleep 0.6
 
-cat > /tmp/p8_minimize_d2.js <<'EOF'
+cat > "${TMP_DIR}/p8_minimize_d2.js" <<'EOF'
 for (var i = 0; i < workspace.windowList().length; i++) {
   var w = workspace.windowList()[i];
   if (!w.skipTaskbar && !w.minimized && w.normalWindow) {
@@ -49,10 +66,10 @@ for (var i = 0; i < workspace.windowList().length; i++) {
   }
 }
 EOF
-qdbus-qt6 org.kde.KWin /Scripting loadScript /tmp/p8_minimize_d2.js p8_minimize_d2 >/dev/null 2>&1 || true
-qdbus-qt6 org.kde.KWin /Scripting start >/dev/null 2>&1 || true
+"${QDBUS_BIN}" org.kde.KWin /Scripting loadScript "${TMP_DIR}/p8_minimize_d2.js" p8_minimize_d2 >/dev/null 2>&1 || true
+"${QDBUS_BIN}" org.kde.KWin /Scripting start >/dev/null 2>&1 || true
 sleep 0.6
-qdbus-qt6 org.kde.KWin /Scripting unloadScript p8_minimize_d2 >/dev/null 2>&1 || true
+"${QDBUS_BIN}" org.kde.KWin /Scripting unloadScript p8_minimize_d2 >/dev/null 2>&1 || true
 sleep 0.4
 
 hover_and_click_wayland() {
@@ -112,29 +129,31 @@ sleep 0.5
 spectacle -b -n -f -o "${OUT_DIR}/01_top_bar_alignment_and_notification.png"
 sleep 4.6
 
-cat > /tmp/p8_dark_backdrop.py <<'PY'
+cat > "${TMP_DIR}/p8_dark_backdrop.py" <<'PY'
 import sys
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QWidget
+scr_w = int(sys.argv[1]) if len(sys.argv) > 1 else 1366
+scr_h = int(sys.argv[2]) if len(sys.argv) > 2 else 768
 app = QApplication(sys.argv)
 w = QWidget()
 w.setWindowTitle("SlabDarkAuditWindow")
 w.setWindowFlag(Qt.FramelessWindowHint, True)
 w.setStyleSheet("background-color: #18181B;")
-w.setGeometry(0, 46, 1366, 722)
+w.setGeometry(0, 46, scr_w, max(1, scr_h - 46))
 w.show()
 app.exec()
 PY
-"${PY_BIN}" /tmp/p8_dark_backdrop.py >/dev/null 2>&1 &
+"${PY_BIN}" "${TMP_DIR}/p8_dark_backdrop.py" "${SCR_W}" "${SCR_H}" >/dev/null 2>&1 &
 DARK_PID=$!
 sleep 1.2
 
-qdbus-qt6 org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate widget ${DECK_ID}" >/dev/null 2>&1
+"${QDBUS_BIN}" org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate widget ${DECK_ID}" >/dev/null 2>&1
 sleep 0.9
-spectacle -b -n -f -o /tmp/p8_deck_before.png
+spectacle -b -n -f -o "${TMP_DIR}/p8_deck_before.png"
 
-DND_BEFORE="$(qdbus-qt6 org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.DBus.Properties.Get org.freedesktop.Notifications Inhibited 2>/dev/null || echo unknown)"
-DND_COORDS="$("${PY_BIN}" - /tmp/p8_deck_before.png <<'PY'
+DND_BEFORE="$("${QDBUS_BIN}" org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.DBus.Properties.Get org.freedesktop.Notifications Inhibited 2>/dev/null || echo unknown)"
+DND_COORDS="$("${PY_BIN}" - "${TMP_DIR}/p8_deck_before.png" <<'PY'
 import sys
 from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB")
@@ -147,7 +166,7 @@ for y in range(52, min(h, 450)):
             xs.append(x)
             ys.append(y)
 if not xs:
-    x0, y0, x1 = 980, 56, 1363
+    x0, y0, x1 = max(0, w - 386), 56, max(0, w - 3)
 else:
     x0, y0, x1 = min(xs), min(ys), max(xs)
 dnd_x = int(round(x0 + (x1 - x0) * 0.72))
@@ -161,51 +180,53 @@ read -r DK_X0 DK_Y0 DK_X1 DND_X DND_Y BR_X BR_Y <<< "${DND_COORDS}"
 
 hover_and_click_wayland "click" "${DND_X}" "${DND_Y}" "${SCR_W}" "${SCR_H}"
 sleep 0.5
-DND_AFTER="$(qdbus-qt6 org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.DBus.Properties.Get org.freedesktop.Notifications Inhibited 2>/dev/null || echo unknown)"
+DND_AFTER="$("${QDBUS_BIN}" org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.DBus.Properties.Get org.freedesktop.Notifications Inhibited 2>/dev/null || echo unknown)"
 hover_and_click_wayland "click" "${BR_X}" "${BR_Y}" "${SCR_W}" "${SCR_H}"
 sleep 0.4
 spectacle -b -n -f -o "${OUT_DIR}/02_control_center_over_dark_window.png"
 hover_and_click_wayland "click" "${DND_X}" "${DND_Y}" "${SCR_W}" "${SCR_H}"
 sleep 0.4
-DND_RESTORED="$(qdbus-qt6 org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.DBus.Properties.Get org.freedesktop.Notifications Inhibited 2>/dev/null || echo unknown)"
+DND_RESTORED="$("${QDBUS_BIN}" org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.DBus.Properties.Get org.freedesktop.Notifications Inhibited 2>/dev/null || echo unknown)"
 echo "Inhibited before=${DND_BEFORE} after_click=${DND_AFTER} restored=${DND_RESTORED}" > "${OUT_DIR}/dnd_dbus_check.txt"
 
-qdbus-qt6 org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate widget ${DECK_ID}" >/dev/null 2>&1
+"${QDBUS_BIN}" org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate widget ${DECK_ID}" >/dev/null 2>&1
 sleep 0.5
 
-qdbus-qt6 org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate application launcher" >/dev/null 2>&1 || true
+"${QDBUS_BIN}" org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate application launcher" >/dev/null 2>&1 || true
 sleep 0.9
 spectacle -b -n -f -o "${OUT_DIR}/03_kickoff_polish_audit.png"
-qdbus-qt6 org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate application launcher" >/dev/null 2>&1 || true
+"${QDBUS_BIN}" org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate application launcher" >/dev/null 2>&1 || true
 sleep 0.5
 
 kill "${DARK_PID}" 2>/dev/null || true
 wait "${DARK_PID}" 2>/dev/null || true
+DARK_PID=""
 sleep 0.5
 
-qdbus-qt6 org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate widget ${ISLAND_ID}" >/dev/null 2>&1
+"${QDBUS_BIN}" org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate widget ${ISLAND_ID}" >/dev/null 2>&1
 sleep 0.9
-spectacle -b -n -f -o /tmp/p8_island_media.png
-qdbus-qt6 org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate widget ${ISLAND_ID}" >/dev/null 2>&1
+spectacle -b -n -f -o "${TMP_DIR}/p8_island_media.png"
+"${QDBUS_BIN}" org.kde.kglobalaccel /component/plasmashell invokeShortcut "activate widget ${ISLAND_ID}" >/dev/null 2>&1
 sleep 0.5
 
-qdbus-qt6 org.kde.plasmashell /org/kde/osdService org.kde.osdService.brightnessChanged 65 >/dev/null 2>&1 || true
+"${QDBUS_BIN}" org.kde.plasmashell /org/kde/osdService org.kde.osdService.brightnessChanged 65 >/dev/null 2>&1 || true
 sleep 0.25
-spectacle -b -n -f -o /tmp/p8_brightness_osd.png
+spectacle -b -n -f -o "${TMP_DIR}/p8_brightness_osd.png"
 
-qdbus-qt6 org.kde.KWin /KWin setCurrentDesktop "${CUR_DESK}" >/dev/null 2>&1 || true
+"${QDBUS_BIN}" org.kde.KWin /KWin setCurrentDesktop "${CUR_DESK}" >/dev/null 2>&1 || true
 
-"${PY_BIN}" - "${OUT_DIR}" <<'PY'
+"${PY_BIN}" - "${OUT_DIR}" "${TMP_DIR}" <<'PY'
 import sys
 from pathlib import Path
 from PIL import Image
 
 out_dir = Path(sys.argv[1])
+tmp_dir = Path(sys.argv[2])
 top_img = Image.open(out_dir / "01_top_bar_alignment_and_notification.png").convert("RGB")
 cc_img = Image.open(out_dir / "02_control_center_over_dark_window.png").convert("RGB")
 ko_img = Image.open(out_dir / "03_kickoff_polish_audit.png").convert("RGB")
-med_img = Image.open("/tmp/p8_island_media.png").convert("RGB")
-osd_img = Image.open("/tmp/p8_brightness_osd.png").convert("RGB")
+med_img = Image.open(tmp_dir / "p8_island_media.png").convert("RGB")
+osd_img = Image.open(tmp_dir / "p8_brightness_osd.png").convert("RGB")
 
 sw, sh = med_img.size
 med_crop = med_img.crop((sw // 2 - 220, 0, sw // 2 + 220, 320))

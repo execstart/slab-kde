@@ -48,11 +48,11 @@ Item {
     function startJob(kind, ssid, subcommand) {
         var jobId = ++nextJobId
         pendingJobs[jobId] = { kind: kind, ssid: String(ssid || "") }
-        ds.connectSource("job:" + jobId + "|python3 " + shellQuote(scriptPath) + " " + subcommand)
+        ds.connectSource("SLAB_TAG=job:" + jobId + " python3 " + shellQuote(scriptPath) + " " + subcommand)
     }
 
     function refreshStatus() {
-        ds.connectSource("status|python3 " + shellQuote(scriptPath) + " status")
+        ds.connectSource("SLAB_TAG=status python3 " + shellQuote(scriptPath) + " status")
     }
 
     function loadWifi(rescan) {
@@ -62,7 +62,7 @@ Item {
         }
         wifiBusy = true
         actionError = ""
-        ds.connectSource((rescan ? "wifi-rescan" : "wifi-list") + "|python3 " + shellQuote(scriptPath) + (rescan ? " wifi-rescan" : " wifi-list"))
+        ds.connectSource("SLAB_TAG=" + (rescan ? "wifi-rescan" : "wifi-list") + " python3 " + shellQuote(scriptPath) + (rescan ? " wifi-rescan" : " wifi-list"))
     }
 
     function markTransition(kind, key) {
@@ -95,14 +95,14 @@ Item {
     function stopBtScan() {
         if (!btScanning) return
         btScanning = false
-        ds.connectSource("bt-scan-stop|python3 " + shellQuote(scriptPath) + " bt-scan-stop")
+        ds.connectSource("SLAB_TAG=bt-scan-stop python3 " + shellQuote(scriptPath) + " bt-scan-stop")
     }
 
     function toggleWifi() {
         if (!wifiAvailable) return
         markPowerPending("wifi", wifiEnabled ? "off" : "on")
         wifiBusy = true
-        ds.connectSource("wifi-toggle|python3 " + shellQuote(scriptPath) + " wifi-toggle")
+        ds.connectSource("SLAB_TAG=wifi-toggle python3 " + shellQuote(scriptPath) + " wifi-toggle")
     }
 
     function connectWifi(ssid, secured) {
@@ -130,34 +130,36 @@ Item {
         if (doScan) btScanning = true
         btBusy = true
         actionError = ""
-        ds.connectSource((doScan ? "bt-scan" : "bt-list") + "|python3 " + shellQuote(scriptPath) + (doScan ? " bt-scan" : " bt-list"))
+        ds.connectSource("SLAB_TAG=" + (doScan ? "bt-scan" : "bt-list") + " python3 " + shellQuote(scriptPath) + (doScan ? " bt-scan" : " bt-list"))
     }
 
     function toggleBt() {
         if (!btAvailable) return
         markPowerPending("bt", btEnabled ? "off" : "on")
         btBusy = true
-        ds.connectSource("bt-toggle|python3 " + shellQuote(scriptPath) + " bt-toggle")
+        ds.connectSource("SLAB_TAG=bt-toggle python3 " + shellQuote(scriptPath) + " bt-toggle")
     }
 
     function connectBt(mac) {
         if (!btAvailable) return
-        markTransition("connecting", "bt:" + String(mac))
+        var m = String(mac || "")
+        markTransition("connecting", "bt:" + m)
         btBusy = true
         actionError = ""
-        ds.connectSource("bt-connect|python3 " + shellQuote(scriptPath) + " bt-connect " + shellQuote(mac))
+        startJob("bt-connect", m, "bt-connect " + shellQuote(m))
     }
 
     function disconnectBt(mac) {
         if (!btAvailable) return
-        markTransition("disconnecting", "bt:" + String(mac))
+        var m = String(mac || "")
+        markTransition("disconnecting", "bt:" + m)
         btBusy = true
         actionError = ""
-        ds.connectSource("bt-disconnect|python3 " + shellQuote(scriptPath) + " bt-disconnect " + shellQuote(mac))
+        startJob("bt-disconnect", m, "bt-disconnect " + shellQuote(m))
     }
 
     function cyclePowerMode() {
-        ds.connectSource("power-cycle|python3 " + shellQuote(scriptPath) + " power-cycle")
+        ds.connectSource("SLAB_TAG=power-cycle python3 " + shellQuote(scriptPath) + " power-cycle")
     }
 
     Component.onCompleted: refreshStatus()
@@ -199,8 +201,8 @@ Item {
         engine: "executable"
         connectedSources: []
         onNewData: function(sourceName, data) {
-            var pipeIdx = sourceName.indexOf("|")
-            var tag = pipeIdx !== -1 ? sourceName.substring(0, pipeIdx) : sourceName
+            var tagMatch = /^SLAB_TAG=(\S+)\s/.exec(sourceName)
+            var tag = tagMatch ? tagMatch[1] : sourceName
             var out = (data && data["stdout"]) ? String(data["stdout"]).trim() : ""
             if (tag.indexOf("job:") === 0) {
                 var jobId = Number(tag.substring(4))
@@ -214,10 +216,28 @@ Item {
         }
     }
 
+    function resetPendingForError(tag, target) {
+        if (tag === "wifi-toggle") {
+            nb.wifiPowerPending = ""
+            nb.powerPendingExpiresAt = 0
+        } else if (tag === "bt-toggle") {
+            nb.btPowerPending = ""
+            nb.btScanning = false
+            nb.powerPendingExpiresAt = 0
+        } else if (tag === "bt-list" || tag === "bt-scan") {
+            nb.btScanning = false
+        } else if (tag === "wifi-connect" || tag === "wifi-disconnect") {
+            nb.clearTransition("wifi:" + target)
+        } else if (tag === "bt-connect" || tag === "bt-disconnect") {
+            nb.clearTransition("bt:" + target)
+        }
+    }
+
     function handleResult(tag, ssid, out) {
         if (tag.indexOf("wifi-") === 0) wifiBusy = false
         if (tag.indexOf("bt-") === 0) btBusy = false
         if (!out || out.length === 0) {
+            resetPendingForError(tag, ssid)
             if (tag === "status") {
                 wifiAvailable = false
                 btAvailable = false
@@ -230,6 +250,7 @@ Item {
         try {
             res = JSON.parse(out)
         } catch (e) {
+            resetPendingForError(tag, ssid)
             actionError = "Invalid helper response"
             return
         }

@@ -9,21 +9,23 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
 
 def _c_env() -> dict[str, str]:
     env = os.environ.copy()
-    env["LC_ALL"] = "C"
+    env["LC_ALL"] = "C.UTF-8"
     env["LANG"] = "C"
     return env
 
 
-def _run(cmd: list[str], timeout: float = 4.0) -> tuple[int, str, str]:
+def _run(cmd: list[str], timeout: float = 4.0, *, strip_output: bool = True) -> tuple[int, str, str]:
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False, env=_c_env())
-        return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
+        out = proc.stdout.strip() if strip_output else proc.stdout.rstrip("\r\n")
+        return proc.returncode, out, proc.stderr.strip()
     except Exception as exc:
         return 1, "", str(exc)
 
@@ -32,8 +34,8 @@ def _nmcli_args(args: list[str], opts: list[str] | None = None) -> list[str]:
     return ["nmcli", *(opts or []), "--", *list(args)]
 
 
-def _nmcli(args: list[str], opts: list[str] | None = None, timeout: float = 4.0) -> tuple[int, str, str]:
-    return _run(_nmcli_args(args, opts), timeout=timeout)
+def _nmcli(args: list[str], opts: list[str] | None = None, timeout: float = 4.0, *, strip_output: bool = True) -> tuple[int, str, str]:
+    return _run(_nmcli_args(args, opts), timeout=timeout, strip_output=strip_output)
 
 
 def _split_nmcli_line(line: str) -> list[str]:
@@ -97,6 +99,7 @@ def _night_light_state() -> dict[str, Any]:
         "target_temperature": day_temp,
         "day_temperature": day_temp,
         "night_temperature": night_temp,
+        "preview": False,
         "night_light": False,
     }
     qb = _qdbus_bin()
@@ -122,7 +125,17 @@ def _night_light_state() -> dict[str, Any]:
                 state[{"currentTemperature": "current_temperature", "targetTemperature": "target_temperature", "mode": "mode"}[key]] = int(val)
             except ValueError:
                 pass
-    state["night_light"] = int(state["current_temperature"]) < int(state["day_temperature"])
+    warm = int(state["current_temperature"]) < int(state["day_temperature"])
+    scheduled_on = bool(state["enabled"]) and not bool(state["daylight"])
+    saved = _night_load_state()
+    if saved.get("preview") and (not bool(state["available"]) or (bool(state["enabled"]) and not bool(state["daylight"]) and bool(state["running"]) and warm)):
+        cleaned = dict(saved)
+        cleaned.pop("preview", None)
+        _night_save_state(cleaned)
+        saved = cleaned
+    preview_on = bool(saved.get("preview")) and bool(state["available"]) and not bool(state["inhibited"])
+    state["preview"] = preview_on
+    state["night_light"] = (bool(state["running"]) and not bool(state["inhibited"]) and (warm or scheduled_on)) or preview_on
     return state
 
 
@@ -155,7 +168,21 @@ def _night_save_state(data: dict[str, Any]) -> None:
     try:
         path = _night_state_path()
         if data:
-            path.write_text(json.dumps(data), encoding="utf-8")
+            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".nightlight-state.", suffix=".tmp")
+            tmp_path = Path(tmp_name)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+                    json.dump(data, fh)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                os.replace(tmp_path, path)
+            except BaseException:
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+                raise
         elif path.exists():
             path.unlink()
     except Exception:
@@ -168,11 +195,11 @@ def cmd_night_toggle() -> dict[str, Any]:
     if not qb or not before.get("available"):
         return {"ok": False, "error": "KWin NightLight unavailable", **before}
     day_temp = int(before["day_temperature"])
-    warm = int(before["current_temperature"]) < day_temp
+    warm = bool(before.get("night_light")) or (int(before["current_temperature"]) < day_temp and not bool(before.get("inhibited")))
     saved = _night_load_state()
     ok = False
     err = ""
-    if warm:
+    if saved.get("preview") or warm:
         if saved.get("preview"):
             rc, _, err = _run([qb, "org.kde.KWin", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight.stopPreview"], timeout=3.0)
             ok = rc == 0
@@ -208,6 +235,17 @@ def cmd_night_status() -> dict[str, Any]:
     return {"ok": bool(state.get("available")), **state}
 
 
+def _strip_qdbus_string(raw: str) -> str:
+    line = raw.splitlines()[0].strip() if raw.strip() else ""
+    for prefix in ("variant ", "string "):
+        if line.startswith(prefix):
+            line = line[len(prefix) :].strip()
+    m = re.match(r"^\(?\s*<?\s*(?:s\s+)?['\"]?([A-Za-z0-9_.-]+)['\"]?\s*>?\s*,?\s*\)?$", line)
+    if m:
+        return m.group(1)
+    return line.strip("()<>,'\" ")
+
+
 def _get_power_profile() -> str:
     pp = shutil.which("powerprofilesctl")
     if pp:
@@ -222,7 +260,7 @@ def _get_power_profile() -> str:
         ):
             rc, out, _ = _run([qb, "--system", svc, path, "org.freedesktop.DBus.Properties.Get", iface, "ActiveProfile"], timeout=2.0)
             if rc == 0 and out.strip():
-                return out.splitlines()[0].strip().strip('"')
+                return _strip_qdbus_string(out)
     sys_prof = Path("/sys/firmware/acpi/platform_profile")
     if sys_prof.is_file():
         try:
@@ -348,33 +386,73 @@ def _connection_uuid(ssid: str) -> str:
     rc, out, _ = _nmcli(["connection", "show"], opts=["-t", "-f", "UUID,TYPE"], timeout=3.0)
     if rc != 0:
         return ""
+    uuids: list[str] = []
     for line in out.splitlines():
         cols = _split_nmcli_line(line)
-        if len(cols) < 2 or "wireless" not in cols[1]:
+        if len(cols) >= 2 and "wireless" in cols[1]:
+            uid = cols[0].strip()
+            if uid:
+                uuids.append(uid)
+    if not uuids:
+        return ""
+    uuid_args: list[str] = []
+    for uid in uuids:
+        uuid_args += ["uuid", uid]
+    rc2, batch_out, _ = _nmcli(
+        ["connection", "show", *uuid_args],
+        opts=["-t", "-f", "connection.uuid,802-11-wireless.ssid"],
+        timeout=5.0,
+        strip_output=False,
+    )
+    if rc2 != 0:
+        return ""
+    cur_uuid = ""
+    cur_ssid = ""
+    for line in batch_out.splitlines():
+        if not line:
+            if cur_uuid and cur_ssid == ssid:
+                return cur_uuid
+            cur_uuid = ""
+            cur_ssid = ""
             continue
-        uuid = cols[0].strip()
-        rc2, prof_ssid, _ = _nmcli(["connection", "show", "uuid", uuid], opts=["-g", "802-11-wireless.ssid"], timeout=2.0)
-        if rc2 == 0 and prof_ssid.strip() == ssid:
-            return uuid
+        cols = _split_nmcli_line(line)
+        if len(cols) < 2:
+            continue
+        field = cols[0]
+        val = ":".join(cols[1:])
+        if field == "connection.uuid":
+            cur_uuid = val.strip()
+        elif field == "802-11-wireless.ssid":
+            cur_ssid = val
+    if cur_uuid and cur_ssid == ssid:
+        return cur_uuid
     return ""
 
 
 def _wifi_security(ssid: str) -> str | None:
-    rc, out, _ = _nmcli(["dev", "wifi", "list", "--rescan", "no"], opts=["-t", "-f", "SSID,SECURITY"], timeout=4.0)
+    rc, out, _ = _nmcli(["dev", "wifi", "list", "--rescan", "no"], opts=["-t", "-f", "SSID,SECURITY"], timeout=4.0, strip_output=False)
     if rc != 0:
         return None
     for line in out.splitlines():
         cols = _split_nmcli_line(line)
-        if len(cols) >= 2 and cols[0].strip() == ssid:
+        if len(cols) >= 2 and cols[0] == ssid:
             return cols[1].strip()
     return None
 
 
 def _key_mgmt_for(security: str) -> str:
-    sec = security.lower()
+    sec = security.strip().lower()
+    if not sec or sec in ("--", "open", "none"):
+        return "none"
+    if "802.1x" in sec or "eap" in sec:
+        return "wpa-eap"
     if "sae" in sec or ("wpa3" in sec and "wpa2" not in sec):
         return "sae"
-    return "wpa-psk"
+    if "wep" in sec:
+        return "none"
+    if "wpa" in sec or "psk" in sec:
+        return "wpa-psk"
+    return "none"
 
 
 def _wifi_networks(rescan: bool = False) -> dict[str, Any]:
@@ -390,6 +468,7 @@ def _wifi_networks(rescan: bool = False) -> dict[str, Any]:
         ["dev", "wifi", "list", "--rescan", "yes" if rescan else "no"],
         opts=["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,ACTIVE"],
         timeout=8.0 if rescan else 4.0,
+        strip_output=False,
     )
     if rc != 0:
         return {"ok": False, "wifi_available": True, "wifi_enabled": enabled, "error": err or "nmcli failed", "networks": []}
@@ -399,7 +478,7 @@ def _wifi_networks(rescan: bool = False) -> dict[str, Any]:
         cols = _split_nmcli_line(line)
         if len(cols) < 5:
             continue
-        in_use_raw, ssid, sig_raw, sec_raw, active_raw = cols[0], cols[1].strip(), cols[2].strip(), cols[3].strip(), cols[4].strip()
+        in_use_raw, ssid, sig_raw, sec_raw, active_raw = cols[0], cols[1], cols[2].strip(), cols[3].strip(), cols[4].strip()
         if not ssid:
             continue
         try:
@@ -522,12 +601,12 @@ def cmd_status() -> dict[str, Any]:
     wifi_ssid = ""
     wifi_sig = 0
     if wifi_en:
-        rc, out, _ = _nmcli(["dev", "wifi", "list", "--rescan", "no"], opts=["-t", "-f", "IN-USE,SSID,SIGNAL"], timeout=3.0)
+        rc, out, _ = _nmcli(["dev", "wifi", "list", "--rescan", "no"], opts=["-t", "-f", "IN-USE,SSID,SIGNAL"], timeout=3.0, strip_output=False)
         if rc == 0:
             for line in out.splitlines():
                 cols = _split_nmcli_line(line)
                 if len(cols) >= 3 and cols[0].strip() == "*":
-                    wifi_ssid = cols[1].strip()
+                    wifi_ssid = cols[1]
                     try:
                         wifi_sig = int(cols[2].strip())
                     except Exception:
@@ -586,6 +665,10 @@ def cmd_wifi_connect(ssid: str) -> dict[str, Any]:
         if iface:
             args += ["ifname", iface]
         rc, out, err = _nmcli(args, timeout=25.0)
+        if rc != 0:
+            created_after = _connection_uuid(ssid)
+            if created_after:
+                _nmcli(["connection", "delete", "uuid", created_after], timeout=5.0)
     msg = (err or out).lower()
     need_pw = rc != 0 and any(k in msg for k in ("password", "secrets", "802-11-wireless-security", "psk"))
     return {"ok": rc == 0, "need_password": need_pw, "error": err or out}
@@ -653,14 +736,15 @@ def _secret_dir() -> Path | None:
     return None
 
 
-def _activate_with_password(uuid: str, password: str, iface: str = "") -> tuple[bool, str]:
+def _activate_with_password(uuid: str, password: str, iface: str = "", *, is_wep: bool = False) -> tuple[bool, str]:
     sec_dir = _secret_dir()
     fd, sec_name = tempfile.mkstemp(dir=str(sec_dir) if sec_dir else None, prefix=".wifi-", suffix=".sec")
     sec_path = Path(sec_name)
+    key_field = "802-11-wireless-security.wep-key0:" if is_wep else "802-11-wireless-security.psk:"
     try:
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write("802-11-wireless-security.psk:" + password + "\n")
+            fh.write(key_field + password + "\n")
             fh.flush()
         args = ["connection", "up", "uuid", uuid]
         if iface:
@@ -684,7 +768,13 @@ def cmd_wifi_connect_prompt(ssid: str) -> dict[str, Any]:
     iface = _wifi_iface()
     uuid = _connection_uuid(ssid)
     security = _wifi_security(ssid)
+    sec_lower = (security or "").lower()
+    is_wep = "wep" in sec_lower
+    key_mgmt = _key_mgmt_for(security or "") if security is not None else "wpa-psk"
     secret_error = ("password", "secrets", "802-11-wireless-security", "psk", "key")
+
+    if not uuid and key_mgmt == "wpa-eap":
+        return {"ok": False, "ssid": ssid, "error": "Enterprise 802.1X Wi-Fi requires configuration in System Settings."}
 
     if uuid:
         args = ["connection", "up", "uuid", uuid]
@@ -696,16 +786,21 @@ def cmd_wifi_connect_prompt(ssid: str) -> dict[str, Any]:
         msg = (err or out).lower()
         if not any(k in msg for k in secret_error):
             return {"ok": False, "ssid": ssid, "error": err or out}
-    elif security is None or security in ("", "--", "Open"):
+    elif security is None or (key_mgmt == "none" and not is_wep):
         args = ["device", "wifi", "connect", ssid]
         if iface:
             args += ["ifname", iface]
         rc, out, err = _nmcli(args, timeout=25.0)
         if rc == 0:
             return {"ok": True, "ssid": ssid, "prompted": False}
+        created_after = _connection_uuid(ssid)
+        if created_after:
+            _nmcli(["connection", "delete", "uuid", created_after], timeout=5.0)
         msg = (err or out).lower()
         if not any(k in msg for k in secret_error):
             return {"ok": False, "ssid": ssid, "error": err or out}
+        if key_mgmt == "none" and not is_wep:
+            key_mgmt = "wpa-psk"
 
     prompted, cancelled, password = _prompt_password(ssid)
     if cancelled:
@@ -715,6 +810,7 @@ def cmd_wifi_connect_prompt(ssid: str) -> dict[str, Any]:
     if not password:
         return {"ok": False, "ssid": ssid, "error": "Password required"}
 
+    created_uuid = ""
     if not uuid:
         if not iface:
             return {"ok": False, "ssid": ssid, "error": "No Wi-Fi adapter"}
@@ -724,9 +820,18 @@ def cmd_wifi_connect_prompt(ssid: str) -> dict[str, Any]:
         uuid = _connection_uuid(ssid)
         if not uuid:
             return {"ok": False, "ssid": ssid, "error": "Failed to create Wi-Fi profile"}
-        _nmcli(["connection", "modify", "uuid", uuid, "wifi-sec.key-mgmt", _key_mgmt_for(security or "")], timeout=10.0)
+        created_uuid = uuid
+        mod_args = ["connection", "modify", "uuid", uuid, "wifi-sec.key-mgmt", key_mgmt]
+        if is_wep:
+            mod_args += ["wifi-sec.auth-alg", "open"]
+        rc_mod, out_mod, err_mod = _nmcli(mod_args, timeout=10.0)
+        if rc_mod != 0:
+            _nmcli(["connection", "delete", "uuid", created_uuid], timeout=5.0)
+            return {"ok": False, "ssid": ssid, "prompted": True, "error": err_mod or out_mod}
 
-    ok, info = _activate_with_password(uuid, password, iface)
+    ok, info = _activate_with_password(uuid, password, iface, is_wep=is_wep)
+    if not ok and created_uuid:
+        _nmcli(["connection", "delete", "uuid", created_uuid], timeout=5.0)
     return {"ok": ok, "ssid": ssid, "prompted": True, "error": "" if ok else info}
 
 
@@ -745,11 +850,22 @@ def cmd_wifi_disconnect(ssid: str) -> dict[str, Any]:
 def cmd_bt_toggle(state: str = "") -> dict[str, Any]:
     avail, powered = _bt_state()
     target = state if state in ("on", "off") else ("off" if powered else "on")
+    rf_rc = 0
+    rf_err = ""
     if target == "on":
-        _run(["rfkill", "unblock", "bluetooth"], timeout=3.0)
-    avail, powered = _bt_state()
+        if shutil.which("rfkill"):
+            rf_rc, _, rf_err = _run(["rfkill", "unblock", "bluetooth"], timeout=3.0)
+        for attempt in range(6):
+            avail, powered = _bt_state()
+            if avail:
+                break
+            if attempt < 5:
+                time.sleep(0.25)
+    else:
+        avail, powered = _bt_state()
     if not avail:
-        return {"ok": False, "bt_available": False, "bt_enabled": False, "error": "No Bluetooth controller"}
+        err_msg = rf_err if (target == "on" and rf_rc != 0 and rf_err) else "No Bluetooth controller"
+        return {"ok": False, "bt_available": False, "bt_enabled": False, "error": err_msg}
     rc, _, err = _run(["bluetoothctl", "power", target], timeout=4.0)
     _, new_powered = _bt_state()
     return {"ok": rc == 0, "bt_available": True, "bt_enabled": new_powered, "error": err}

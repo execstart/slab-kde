@@ -28,7 +28,7 @@ CPU_SAMPLE_CACHE = CACHE_DIR / "cpu_sample.json"
 
 def _c_env() -> dict[str, str]:
     env = os.environ.copy()
-    env["LC_ALL"] = "C"
+    env["LC_ALL"] = "C.UTF-8"
     env["LANG"] = "C"
     return env
 
@@ -186,12 +186,18 @@ def _find_avatar() -> str:
 
 
 def get_specs() -> dict[str, Any]:
-    pw = pwd.getpwuid(os.getuid())
-    user = pw.pw_name or os.environ.get("USER", "user")
-    gecos = (pw.pw_gecos or "").split(",")[0].strip()
+    try:
+        pw = pwd.getpwuid(os.getuid())
+        user = pw.pw_name or os.environ.get("USER", "user")
+        gecos = (pw.pw_gecos or "").split(",")[0].strip()
+        pw_shell = pw.pw_shell or ""
+    except (KeyError, OSError):
+        user = os.environ.get("USER", "user")
+        gecos = ""
+        pw_shell = ""
     full_name = gecos if gecos else user
     host = socket.gethostname().split(".")[0]
-    shell_name = Path(os.environ.get("SHELL") or pw.pw_shell or "/bin/bash").name
+    shell_name = Path(os.environ.get("SHELL") or pw_shell or "/bin/bash").name
     static = _get_cached_static()
     return {
         "user": user,
@@ -208,8 +214,15 @@ def get_specs() -> dict[str, Any]:
 
 
 def _read_cpu_totals() -> tuple[int, int]:
-    line = Path("/proc/stat").read_text(encoding="utf-8").splitlines()[0]
-    nums = [int(x) for x in line.split()[1:9]]
+    try:
+        lines = Path("/proc/stat").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return 0, 0
+    if not lines:
+        return 0, 0
+    nums = [int(x) for x in lines[0].split()[1:9]]
+    if len(nums) < 4:
+        return 0, 0
     idle = nums[3] + (nums[4] if len(nums) > 4 else 0)
     total = sum(nums)
     return total, total - idle
@@ -250,13 +263,17 @@ def get_meters() -> dict[str, Any]:
     mem_used = max(0, mem_total - mem_avail)
     ram_pct = max(0, min(100, round((mem_used / mem_total) * 100)))
 
-    st = os.statvfs("/")
+    try:
+        st = os.statvfs(os.path.expanduser("~"))
+    except OSError:
+        st = os.statvfs("/")
     disk_total = max(1, st.f_blocks * st.f_frsize)
     disk_avail = st.f_bavail * st.f_frsize
     disk_used = max(0, (st.f_blocks - st.f_bfree) * st.f_frsize)
     disk_denom = max(1, disk_used + disk_avail)
     disk_pct = max(0, min(100, round((disk_used / disk_denom) * 100)))
 
+    bat = _read_battery()
     return {
         "cpu": cpu_pct,
         "ram": ram_pct,
@@ -269,7 +286,38 @@ def get_meters() -> dict[str, Any]:
         "cpu_freq_ghz": _read_cpu_freq_ghz(),
         "temp_c": _read_cpu_temp_c(),
         "uptime": _read_uptime(),
+        "battery_present": bat["present"],
+        "battery_pct": bat["pct"],
+        "battery_charging": bat["charging"],
     }
+
+
+def _read_battery() -> dict[str, Any]:
+    base = Path("/sys/class/power_supply")
+    if not base.is_dir():
+        return {"present": False, "pct": None, "charging": False}
+    for entry in sorted(base.iterdir()):
+        try:
+            kind = (entry / "type").read_text(encoding="utf-8").strip().lower()
+        except OSError:
+            continue
+        if kind != "battery":
+            continue
+        cap_file = entry / "capacity"
+        if not cap_file.is_file():
+            continue
+        try:
+            pct = max(0, min(100, int(cap_file.read_text(encoding="utf-8").strip())))
+        except (OSError, ValueError):
+            continue
+        status = ""
+        try:
+            status = (entry / "status").read_text(encoding="utf-8").strip().lower()
+        except OSError:
+            pass
+        charging = status in ("charging", "full")
+        return {"present": True, "pct": pct, "charging": charging}
+    return {"present": False, "pct": None, "charging": False}
 
 
 def _read_cpu_freq_ghz() -> float | None:

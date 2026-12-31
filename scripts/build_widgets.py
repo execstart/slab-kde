@@ -157,6 +157,7 @@ def root_open(tokens: dict[str, Any], spec: dict[str, Any], extra_imports: str, 
     txt = (
         "import QtQuick\n"
         "import QtQuick.Layouts\n"
+        "import QtQuick.Window\n"
         "import org.kde.plasma.plasmoid\n"
         "import org.kde.plasma.core as PlasmaCore\n"
         "import org.kde.kirigami as Kirigami\n"
@@ -193,6 +194,8 @@ def compact_block() -> str:
         "            width: 28\n"
         "            height: 28\n"
         "            source: Qt.resolvedUrl(\"../icons/compact.svg\")\n"
+        "            sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))\n"
+        "            sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))\n"
         "            smooth: true\n"
         "        }\n"
         "    }\n"
@@ -201,10 +204,41 @@ def compact_block() -> str:
 
 def flap_tile(x_pos: int, digit_expr: str) -> str:
     return f"""        Item {{
+            id: flapWrap_{x_pos}
             x: {x_pos}
             y: 1
             width: 100
             height: 100
+            property string targetDigit: {digit_expr}
+            property string shownDigit: ""
+            property string prevDigit: ""
+            property bool ready: false
+            property real flipProgress: 1.0
+
+            Component.onCompleted: {{
+                shownDigit = targetDigit
+                prevDigit = targetDigit
+                ready = true
+                flipProgress = 1.0
+            }}
+
+            onTargetDigitChanged: {{
+                if (!ready || targetDigit === shownDigit) return
+                prevDigit = shownDigit
+                shownDigit = targetDigit
+                flipAnim_{x_pos}.restart()
+            }}
+
+            NumberAnimation {{
+                id: flipAnim_{x_pos}
+                target: flapWrap_{x_pos}
+                property: "flipProgress"
+                from: 0.0
+                to: 1.0
+                duration: 300
+                easing.type: Easing.InOutCubic
+            }}
+
             Rectangle {{
                 x: 3
                 y: 3
@@ -222,22 +256,158 @@ def flap_tile(x_pos: int, digit_expr: str) -> str:
                 border.width: 2
                 border.color: "#1C1B19"
                 clip: true
-                Rectangle {{
-                    x: 2
-                    y: 2
-                    width: parent.width - 4
-                    height: 45
-                    topLeftRadius: 16
-                    topRightRadius: 16
-                    bottomLeftRadius: 0
-                    bottomRightRadius: 0
-                    color: Qt.rgba(1, 1, 1, 0.38)
+
+                Item {{
+                    x: 0
+                    y: 0
+                    width: 96
+                    height: 48
+                    clip: true
+                    Rectangle {{
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Rectangle {{
+                            x: 2
+                            y: 2
+                            width: parent.width - 4
+                            height: 45
+                            topLeftRadius: 16
+                            topRightRadius: 16
+                            bottomLeftRadius: 0
+                            bottomRightRadius: 0
+                            color: Qt.rgba(1, 1, 1, 0.38)
+                        }}
+                        Text {{
+                            anchors.centerIn: parent
+                            text: flapWrap_{x_pos}.shownDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }}
+                    }}
                 }}
+
+                Item {{
+                    x: 0
+                    y: 48
+                    width: 96
+                    height: 48
+                    clip: true
+                    Rectangle {{
+                        y: -48
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Text {{
+                            anchors.centerIn: parent
+                            text: flapWrap_{x_pos}.flipProgress < 1.0 ? flapWrap_{x_pos}.prevDigit : flapWrap_{x_pos}.shownDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }}
+                    }}
+                }}
+
+                Item {{
+                    visible: flapWrap_{x_pos}.flipProgress < 0.5
+                    x: 0
+                    y: 0
+                    width: 96
+                    height: 48
+                    clip: true
+                    transform: Scale {{
+                        origin.x: 48
+                        origin.y: 48
+                        yScale: Math.max(0.01, 1.0 - flapWrap_{x_pos}.flipProgress * 2.0)
+                    }}
+                    Rectangle {{
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Rectangle {{
+                            x: 2
+                            y: 2
+                            width: parent.width - 4
+                            height: 45
+                            topLeftRadius: 16
+                            topRightRadius: 16
+                            bottomLeftRadius: 0
+                            bottomRightRadius: 0
+                            color: Qt.rgba(1, 1, 1, 0.38)
+                        }}
+                        Text {{
+                            anchors.centerIn: parent
+                            text: flapWrap_{x_pos}.prevDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }}
+                        Rectangle {{
+                            width: 96
+                            height: 48
+                            color: "#1C1B19"
+                            opacity: Math.min(0.42, flapWrap_{x_pos}.flipProgress * 0.84)
+                        }}
+                    }}
+                }}
+
+                Item {{
+                    visible: flapWrap_{x_pos}.flipProgress >= 0.5 && flapWrap_{x_pos}.flipProgress < 1.0
+                    x: 0
+                    y: 48
+                    width: 96
+                    height: 48
+                    clip: true
+                    transform: Scale {{
+                        origin.x: 48
+                        origin.y: 0
+                        yScale: Math.max(0.01, (flapWrap_{x_pos}.flipProgress - 0.5) * 2.0)
+                    }}
+                    Rectangle {{
+                        y: -48
+                        width: 96
+                        height: 96
+                        radius: 18
+                        color: "#FFF3BF"
+                        Text {{
+                            anchors.centerIn: parent
+                            text: flapWrap_{x_pos}.shownDigit
+                            color: "#1C1B19"
+                            font.family: root.monoFont
+                            font.pixelSize: 50
+                            font.weight: Font.Bold
+                            font.hintingPreference: Font.PreferDefaultHinting
+                            renderType: Text.NativeRendering
+                        }}
+                        Rectangle {{
+                            y: 48
+                            width: 96
+                            height: 48
+                            color: "#1C1B19"
+                            opacity: Math.min(0.42, (1.0 - flapWrap_{x_pos}.flipProgress) * 0.84)
+                        }}
+                    }}
+                }}
+
                 Rectangle {{
                     y: 47
                     width: parent.width
                     height: 2
                     color: Qt.rgba(0.11, 0.106, 0.098, 0.24)
+                    z: 20
                 }}
                 Rectangle {{
                     x: 2
@@ -246,6 +416,7 @@ def flap_tile(x_pos: int, digit_expr: str) -> str:
                     height: 5
                     radius: 2
                     color: "#1C1B19"
+                    z: 25
                 }}
                 Rectangle {{
                     x: 89
@@ -254,16 +425,7 @@ def flap_tile(x_pos: int, digit_expr: str) -> str:
                     height: 5
                     radius: 2
                     color: "#1C1B19"
-                }}
-                Text {{
-                    anchors.centerIn: parent
-                    text: {digit_expr}
-                    color: "#1C1B19"
-                    font.family: root.monoFont
-                    font.pixelSize: 50
-                    font.weight: Font.Bold
-                    font.hintingPreference: Font.PreferDefaultHinting
-                    renderType: Text.NativeRendering
+                    z: 25
                 }}
                 Rectangle {{
                     anchors.fill: parent
@@ -279,6 +441,29 @@ def flap_tile(x_pos: int, digit_expr: str) -> str:
 
 
 def build_clock_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
+    clock_write_code = (
+        "import json,os,sys,tempfile\n"
+        "d=os.path.join(os.environ.get('XDG_STATE_HOME',os.path.expanduser('~/.local/state')),'slab-light')\n"
+        "os.makedirs(d,exist_ok=True)\n"
+        "p=os.path.join(d,'clock_format.json')\n"
+        "data=json.dumps({'use24Hour':sys.stdin.read().strip()=='true'}).encode('utf-8')\n"
+        "fd,t=tempfile.mkstemp(dir=d,prefix='.clock_format.',suffix='.tmp')\n"
+        "try:\n"
+        " with os.fdopen(fd,'wb') as fh:\n"
+        "  fd=-1\n"
+        "  fh.write(data)\n"
+        "  fh.flush()\n"
+        "  os.fsync(fh.fileno())\n"
+        " os.replace(t,p)\n"
+        "except BaseException:\n"
+        " if fd>=0:\n"
+        "  os.close(fd)\n"
+        " try:\n"
+        "  os.unlink(t)\n"
+        " except OSError:\n"
+        "  pass\n"
+        " raise\n"
+    )
     head = root_open(
         tokens,
         spec,
@@ -295,8 +480,8 @@ def build_clock_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
         "    readonly property string weekdayText: Qt.formatDate(nowDate, \"ddd\").toUpperCase()\n"
         "    readonly property string monthText: Qt.formatDate(nowDate, \"MMM\").toUpperCase()\n"
         "    function saveClockFormat(nextUse24) {\n"
-        "        var code = \"import os,sys,tempfile,json; d=os.path.join(os.environ.get('XDG_STATE_HOME', os.path.expanduser('~/.local/state')), 'slab-light'); os.makedirs(d,exist_ok=True); p=os.path.join(d,'clock_format.json'); fd,t=tempfile.mkstemp(dir=d); os.write(fd,json.dumps({'use24Hour': sys.argv[1]=='true'}).encode()); os.close(fd); os.replace(t,p)\"\n"
-        "        clockFmtDs.connectSource(\"python3 -c \" + shellQuote(code) + \" \" + (nextUse24 ? \"true\" : \"false\"))\n"
+        f"        var code = {json.dumps(clock_write_code)}\n"
+        "        clockFmtDs.connectSource(\"printf '%s' \" + shellQuote(nextUse24 ? \"true\" : \"false\") + \" | python3 -c \" + shellQuote(code))\n"
         "    }\n"
         "    Plasma5Support.DataSource {\n"
         "        id: clockFmtDs\n"
@@ -326,7 +511,7 @@ def build_clock_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                 height: 10
                 radius: 5
                 color: "#FFE066"
-                border.width: 1.8
+                border.width: 2
                 border.color: "#1C1B19"
                 opacity: root.colonOn ? 1.0 : 0.28
                 Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
@@ -336,7 +521,7 @@ def build_clock_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                 height: 10
                 radius: 5
                 color: "#FFE066"
-                border.width: 1.8
+                border.width: 2
                 border.color: "#1C1B19"
                 opacity: root.colonOn ? 1.0 : 0.28
                 Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
@@ -413,7 +598,7 @@ def build_clock_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                     color: root.cInkOnAccent
                     font.family: root.monoFont
                     font.pixelSize: 10
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -424,7 +609,7 @@ def build_clock_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                     color: root.cInk
                     font.family: root.monoFont
                     font.pixelSize: 26
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -482,7 +667,7 @@ def build_clock_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                     color: root.cInk
                     font.family: root.monoFont
                     font.pixelSize: 9
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -503,7 +688,7 @@ def build_clock_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
 
 def script_fallback_props(var_name: str, bundled_rel: str) -> str:
     return (
-        f'    readonly property string {var_name}: Qt.resolvedUrl("{bundled_rel}").toString().replace("file://", "")\n'
+        f'    readonly property string {var_name}: (function() {{ var s = Qt.resolvedUrl("{bundled_rel}").toString(); if (s.indexOf("file://") === 0) s = s.substring(7); try {{ return decodeURIComponent(s) }} catch (e) {{ return s }} }})()\n'
     )
 
 
@@ -516,6 +701,29 @@ def shell_quote_fn() -> str:
 
 
 def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
+    scratch_write_code = (
+        "import base64,os,sys,tempfile\n"
+        "d=os.path.join(os.environ.get('XDG_DATA_HOME',os.path.expanduser('~/.local/share')),'slab-light')\n"
+        "os.makedirs(d,exist_ok=True)\n"
+        "p=os.path.join(d,'scratch_note.txt')\n"
+        "data=base64.b64decode(sys.stdin.buffer.read().strip(),validate=True)\n"
+        "fd,t=tempfile.mkstemp(dir=d,prefix='.scratch_note.',suffix='.tmp')\n"
+        "try:\n"
+        " with os.fdopen(fd,'wb') as fh:\n"
+        "  fd=-1\n"
+        "  fh.write(data)\n"
+        "  fh.flush()\n"
+        "  os.fsync(fh.fileno())\n"
+        " os.replace(t,p)\n"
+        "except BaseException:\n"
+        " if fd>=0:\n"
+        "  os.close(fd)\n"
+        " try:\n"
+        "  os.unlink(t)\n"
+        " except OSError:\n"
+        "  pass\n"
+        " raise\n"
+    )
     head = root_open(
         tokens,
         spec,
@@ -528,14 +736,57 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
         "    property string scratchDraft: \"\"\n"
         "    property bool scratchSavedVisible: false\n"
         "    function plannerCmd(rest) {\n"
-        "        var base = \"python3 \" + shellQuote(plannerScript)\n"
-        "        var xdg = \"python3 \\\"$HOME/.local/share/slab-light/scripts/slab_planner.py\\\"\"\n"
-        "        var cmd = \"(test -f \\\"$HOME/.local/share/slab-light/scripts/slab_planner.py\\\" && \" + xdg + \") || \" + base\n"
-        "        return cmd + \" \" + rest\n"
+        "        var base = \"python3 \" + shellQuote(plannerScript) + \" \" + rest\n"
+        "        var xdgPath = \"${XDG_DATA_HOME:-$HOME/.local/share}/slab-light/scripts/slab_planner.py\"\n"
+        "        var xdg = \"python3 \\\"\" + xdgPath + \"\\\" \" + rest\n"
+        "        return \"if test -f \\\"\" + xdgPath + \"\\\"; then \" + xdg + \"; else \" + base + \"; fi\"\n"
+        "    }\n"
+        "    function encodeUtf8Base64(text) {\n"
+        "        var s = String(text || \"\")\n"
+        "        var utf8 = []\n"
+        "        for (var i = 0; i < s.length; i++) {\n"
+        "            var code = s.charCodeAt(i)\n"
+        "            if (code < 0x80) {\n"
+        "                utf8.push(code)\n"
+        "            } else if (code < 0x800) {\n"
+        "                utf8.push(0xC0 | (code >> 6), 0x80 | (code & 0x3F))\n"
+        "            } else if (code >= 0xD800 && code <= 0xDBFF && i + 1 < s.length) {\n"
+        "                var next = s.charCodeAt(i + 1)\n"
+        "                if (next >= 0xDC00 && next <= 0xDFFF) {\n"
+        "                    code = 0x10000 + (((code - 0xD800) << 10) | (next - 0xDC00))\n"
+        "                    i++\n"
+        "                    utf8.push(0xF0 | (code >> 18), 0x80 | ((code >> 12) & 0x3F), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F))\n"
+        "                } else {\n"
+        "                    utf8.push(0xEF, 0xBF, 0xBD)\n"
+        "                }\n"
+        "            } else if (code >= 0xD800 && code <= 0xDFFF) {\n"
+        "                utf8.push(0xEF, 0xBF, 0xBD)\n"
+        "            } else {\n"
+        "                utf8.push(0xE0 | (code >> 12), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F))\n"
+        "            }\n"
+        "        }\n"
+        "        var alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\"\n"
+        "        var out = \"\"\n"
+        "        for (var j = 0; j < utf8.length; j += 3) {\n"
+        "            var b0 = utf8[j]\n"
+        "            var hasB1 = (j + 1) < utf8.length\n"
+        "            var hasB2 = (j + 2) < utf8.length\n"
+        "            var b1 = hasB1 ? utf8[j + 1] : 0\n"
+        "            var b2 = hasB2 ? utf8[j + 2] : 0\n"
+        "            var triplet = (b0 << 16) | (b1 << 8) | b2\n"
+        "            out += alphabet.charAt((triplet >> 18) & 0x3F)\n"
+        "            out += alphabet.charAt((triplet >> 12) & 0x3F)\n"
+        "            out += hasB1 ? alphabet.charAt((triplet >> 6) & 0x3F) : \"=\"\n"
+        "            out += hasB2 ? alphabet.charAt(triplet & 0x3F) : \"=\"\n"
+        "        }\n"
+        "        return out\n"
         "    }\n"
         "    function saveScratchFile() {\n"
-        "        var code = \"import os,sys,tempfile; d=os.path.join(os.environ.get('XDG_DATA_HOME', os.path.expanduser('~/.local/share')), 'slab-light'); os.makedirs(d,exist_ok=True); p=os.path.join(d,'scratch_note.txt'); fd,t=tempfile.mkstemp(dir=d); os.write(fd,sys.argv[1].encode()); os.close(fd); os.replace(t,p)\"\n"
-        "        scratchDs.connectSource(\"python3 -c \" + shellQuote(code) + \" \" + shellQuote(root.scratchDraft))\n"
+        "        var b64 = \"\"\n"
+        "        try { b64 = encodeUtf8Base64(root.scratchDraft) } catch (e) { return }\n"
+        "        if (b64.length > 120000) return\n"
+        f"        var code = {json.dumps(scratch_write_code)}\n"
+        "        scratchDs.connectSource(\"printf '%s' \" + shellQuote(b64) + \" | python3 -c \" + shellQuote(code))\n"
         "    }\n"
         "    function plannerRun(rest) { plannerDs.connectSource(plannerCmd(rest)) }\n"
         "    function applyPlanner(obj) {\n"
@@ -597,9 +848,9 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
             Rectangle {
                 required property int index
                 x: 36 + index * 40
-                y: 2
+                y: 8
                 width: 11
-                height: 18
+                height: 29
                 radius: 6
                 color: Qt.rgba(0, 0, 0, 0)
                 border.width: 2
@@ -664,7 +915,7 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                 color: root.cInkOnAccent
                 font.family: root.monoFont
                 font.pixelSize: 11
-                font.weight: Font.ExtraBold
+                font.weight: Font.Bold
                 font.hintingPreference: Font.PreferDefaultHinting
                 renderType: Text.NativeRendering
             }
@@ -683,7 +934,7 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                     color: root.cInkOnAccent
                     font.family: root.monoFont
                     font.pixelSize: 9
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -715,14 +966,16 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                                 height: 16
                                 radius: 4
                                 color: modelData.done ? "#63E6BE" : root.cCard
-                                border.width: modelData.done ? 1.5 : 1.5
+                                border.width: modelData.done ? 2 : 1
                                 border.color: modelData.done ? "#1C1B19" : root.cBorder
                                 Image {
                                     anchors.centerIn: parent
-                                    width: 11
-                                    height: 11
+                                    width: 12
+                                    height: 12
                                     visible: modelData.done
                                     source: Qt.resolvedUrl("../icons/check.svg")
+                                    sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                                    sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                                     smooth: true
                                 }
                                 MouseArea {
@@ -759,7 +1012,9 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                                     width: 12
                                     height: 12
                                     opacity: delMouse.containsMouse ? 1.0 : 0.55
-                                    source: Qt.resolvedUrl(root.isDark ? "../icons/close-chalk.svg" : "../icons/close.svg")
+                                    source: Qt.resolvedUrl((root.isDark && !delMouse.containsMouse) ? "../icons/close-chalk.svg" : "../icons/close.svg")
+                                    sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                                    sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                                     smooth: true
                                 }
                                 MouseArea {
@@ -815,7 +1070,7 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                     color: root.cInkMuted
                     font.family: root.monoFont
                     font.pixelSize: 9
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -832,24 +1087,75 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
-                QQC2.TextArea {
-                    id: scratchArea
+                Flickable {
+                    id: scratchFlick
                     x: 8
                     y: 24
                     width: 217
                     height: 52
-                    color: root.cInk
-                    font.family: root.uiFont
-                    font.pixelSize: 12
-                    wrapMode: TextEdit.Wrap
-                    background: Rectangle { color: Qt.rgba(0, 0, 0, 0) }
-                    Component.onCompleted: {
-                        var savedNote = String(Plasmoid.configuration.scratchNote || "")
-                        if (savedNote.length > 0) { root.scratchUpdating = true; text = savedNote; root.scratchUpdating = false }
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+                    contentWidth: width
+                    contentHeight: Math.max(height, scratchArea.implicitHeight)
+                    interactive: contentHeight > height
+                    onContentHeightChanged: {
+                        var maxY = Math.max(0, contentHeight - height)
+                        if (contentY > maxY) contentY = maxY
                     }
-                    onTextChanged: {
-                        root.scratchDraft = text
-                        if (!root.scratchUpdating) scratchDebounce.restart()
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {
+                        id: scratchScrollBar
+                        policy: scratchFlick.contentHeight > scratchFlick.height ? QQC2.ScrollBar.AlwaysOn : QQC2.ScrollBar.AlwaysOff
+                        width: 4
+                        anchors.right: parent.right
+                        contentItem: Rectangle {
+                            implicitWidth: 4
+                            radius: 2
+                            color: root.cBorder
+                            opacity: scratchScrollBar.active ? 0.85 : 0.45
+                        }
+                        background: Item {}
+                    }
+                    QQC2.TextArea {
+                        id: scratchArea
+                        width: scratchFlick.width - 8
+                        height: Math.max(scratchFlick.height, implicitHeight)
+                        leftPadding: 2
+                        rightPadding: 2
+                        topPadding: 2
+                        bottomPadding: 4
+                        color: root.cInk
+                        font.family: root.uiFont
+                        font.pixelSize: 12
+                        wrapMode: TextEdit.Wrap
+                        textFormat: TextEdit.PlainText
+                        selectByMouse: true
+                        background: Rectangle { color: Qt.rgba(0, 0, 0, 0) }
+                        onCursorRectangleChanged: {
+                            if (scratchFlick.contentHeight <= scratchFlick.height) return
+                            var cy = cursorRectangle.y
+                            var ch = cursorRectangle.height
+                            var maxY = Math.max(0, scratchFlick.contentHeight - scratchFlick.height)
+                            if (cy < scratchFlick.contentY) {
+                                scratchFlick.contentY = Math.max(0, cy)
+                            } else if (cy + ch > scratchFlick.contentY + scratchFlick.height) {
+                                scratchFlick.contentY = Math.min(maxY, cy + ch - scratchFlick.height + 4)
+                            }
+                        }
+                        Component.onCompleted: {
+                            var savedNote = String(Plasmoid.configuration.scratchNote || "")
+                            if (savedNote.length > 0 && text !== savedNote) {
+                                root.scratchUpdating = true
+                                root.scratchDraft = savedNote
+                                deselect()
+                                text = savedNote
+                                root.scratchUpdating = false
+                            }
+                        }
+                        onTextChanged: {
+                            root.scratchDraft = text
+                            if (!root.scratchUpdating) scratchDebounce.restart()
+                        }
                     }
                 }
             }
@@ -877,7 +1183,7 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                         background: Rectangle { color: Qt.rgba(0, 0, 0, 0) }
                         onAccepted: {
                             var t = text.trim()
-                            if (t.length > 0) { root.plannerRun("add-task " + root.shellQuote(t)); text = "" }
+                            if (t.length > 0) { root.plannerRun("add-task " + root.shellQuote(t)); deselect(); clear() }
                         }
                     }
                 }
@@ -902,7 +1208,7 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                         radius: 8
                         x: addBtnMouse.pressed ? 2 : (addBtnMouse.containsMouse ? -1 : 0)
                         y: addBtnMouse.pressed ? 2 : (addBtnMouse.containsMouse ? -1 : 0)
-                        color: addBtnMouse.containsMouse ? "#FFE066" : "#FFE066"
+                        color: addBtnMouse.containsMouse ? "#FFEB99" : "#FFE066"
                         border.width: 2
                         border.color: "#1C1B19"
                         Behavior on x { NumberAnimation { duration: addBtnMouse.pressed ? 55 : 130; easing.type: addBtnMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
@@ -912,6 +1218,8 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                             width: 16
                             height: 16
                             source: Qt.resolvedUrl("../icons/plus.svg")
+                            sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                            sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                             smooth: true
                         }
                         MouseArea {
@@ -921,7 +1229,7 @@ def build_notes_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 var t = addField.text.trim()
-                                if (t.length > 0) { root.plannerRun("add-task " + root.shellQuote(t)); addField.text = "" }
+                                if (t.length > 0) { root.plannerRun("add-task " + root.shellQuote(t)); addField.deselect(); addField.clear() }
                             }
                         }
                     }
@@ -1083,10 +1391,12 @@ def build_media_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                             source: root.mediaArtUrl
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
-                            sourceSize.width: 96
-                            sourceSize.height: 96
+                            sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                            sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                             visible: false
                             layer.enabled: true
+                            layer.smooth: true
+                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                         }
                         Rectangle {
                             id: albumMask
@@ -1095,6 +1405,8 @@ def build_media_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                             color: "#000000"
                             visible: false
                             layer.enabled: true
+                            layer.smooth: true
+                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                         }
                         MultiEffect {
                             anchors.fill: parent
@@ -1148,6 +1460,8 @@ def build_media_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                 Image {
                     anchors.fill: parent
                     source: Qt.resolvedUrl("../icons/tonearm.svg")
+                    sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                    sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                 }
@@ -1171,7 +1485,7 @@ def build_media_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                         color: root.cInkOnAccent
                         font.family: root.monoFont
                         font.pixelSize: 9
-                        font.weight: Font.ExtraBold
+                        font.weight: Font.Bold
                         font.hintingPreference: Font.PreferDefaultHinting
                         renderType: Text.NativeRendering
                     }
@@ -1217,7 +1531,7 @@ def build_media_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                 color: root.cInk
                 font.family: root.uiFont
                 font.pixelSize: 16
-                font.weight: Font.ExtraBold
+                font.weight: Font.Bold
                 font.hintingPreference: Font.PreferDefaultHinting
                 renderType: Text.NativeRendering
             }
@@ -1259,7 +1573,7 @@ def build_media_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: { if (root.trackLength <= 0) return; if (mprisLoader.item && mprisLoader.item.seekToFraction) mprisLoader.item.seekToFraction(mouse.x / width) }
+                    onClicked: function(mouse) { if (root.trackLength <= 0) return; if (mprisLoader.item && mprisLoader.item.seekToFraction) mprisLoader.item.seekToFraction(mouse.x / width) }
                 }
             }
             Text {
@@ -1306,7 +1620,7 @@ def build_media_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                         Behavior on x { NumberAnimation { duration: prevMouse.pressed ? 55 : 130; easing.type: prevMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on y { NumberAnimation { duration: prevMouse.pressed ? 55 : 130; easing.type: prevMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
-                        Image { anchors.centerIn: parent; width: 18; height: 18; source: Qt.resolvedUrl(root.isDark ? "../icons/prev-chalk.svg" : "../icons/prev.svg"); smooth: true }
+                        Image { anchors.centerIn: parent; width: 18; height: 18; source: Qt.resolvedUrl(root.isDark ? "../icons/prev-chalk.svg" : "../icons/prev.svg"); sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))); sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))); smooth: true }
                         MouseArea { id: prevMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (mprisLoader.item && mprisLoader.item.previous) mprisLoader.item.previous() }
                     }
                 }
@@ -1327,7 +1641,7 @@ def build_media_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                         Behavior on x { NumberAnimation { duration: playMouse.pressed ? 55 : 130; easing.type: playMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on y { NumberAnimation { duration: playMouse.pressed ? 55 : 130; easing.type: playMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
-                        Image { anchors.centerIn: parent; width: 20; height: 20; source: Qt.resolvedUrl(root.isPlaying ? "../icons/pause.svg" : "../icons/play.svg"); smooth: true }
+                        Image { anchors.centerIn: parent; width: 20; height: 20; source: Qt.resolvedUrl(root.isPlaying ? "../icons/pause.svg" : "../icons/play.svg"); sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))); sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))); smooth: true }
                         MouseArea { id: playMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (mprisLoader.item && mprisLoader.item.playPause) mprisLoader.item.playPause() }
                     }
                 }
@@ -1348,7 +1662,7 @@ def build_media_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                         Behavior on x { NumberAnimation { duration: nextMouse.pressed ? 55 : 130; easing.type: nextMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on y { NumberAnimation { duration: nextMouse.pressed ? 55 : 130; easing.type: nextMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
-                        Image { anchors.centerIn: parent; width: 18; height: 18; source: Qt.resolvedUrl(root.isDark ? "../icons/next-chalk.svg" : "../icons/next.svg"); smooth: true }
+                        Image { anchors.centerIn: parent; width: 18; height: 18; source: Qt.resolvedUrl(root.isDark ? "../icons/next-chalk.svg" : "../icons/next.svg"); sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))); sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))); smooth: true }
                         MouseArea { id: nextMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (mprisLoader.item && mprisLoader.item.next) mprisLoader.item.next() }
                     }
                 }
@@ -1387,11 +1701,12 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
         "    readonly property bool isSw: benchMode === \"SW\"\n"
         "    readonly property real swElapsedMs: swRunning ? (swBaseMs + Math.max(0, nowMs - swStartMs)) : swBaseMs\n"
         "    readonly property real timerRemainingMs: timerRunning ? Math.max(0, timerBaseMs - (nowMs - timerStartMs)) : timerBaseMs\n"
-        "    readonly property string timerStateScript: Qt.resolvedUrl(\"../scripts/slab_timer_state.py\").toString().replace(\"file://\", \"\")\n"
+        "    readonly property string timerStateScript: (function() { var s = Qt.resolvedUrl(\"../scripts/slab_timer_state.py\").toString(); if (s.indexOf(\"file://\") === 0) s = s.substring(7); try { return decodeURIComponent(s) } catch (e) { return s } })()\n"
         "    function stateCmd(rest) {\n"
         "        var base = \"python3 \" + shellQuote2(timerStateScript) + \" \" + rest\n"
-        "        var xdg = \"python3 \\\"$HOME/.local/share/slab-light/scripts/slab_timer_state.py\\\" \" + rest\n"
-        "        return \"(test -f \\\"$HOME/.local/share/slab-light/scripts/slab_timer_state.py\\\" && \" + xdg + \") || \" + base\n"
+        "        var xdgPath = \"${XDG_DATA_HOME:-$HOME/.local/share}/slab-light/scripts/slab_timer_state.py\"\n"
+        "        var xdg = \"python3 \\\"\" + xdgPath + \"\\\" \" + rest\n"
+        "        return \"(test -f \\\"\" + xdgPath + \"\\\" && \" + xdg + \") || \" + base\n"
         "    }\n"
         "    function pushCmd(rest) {\n"
         "        pendingUntil = Date.now() + 1200\n"
@@ -1569,6 +1884,8 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                 width: 16
                 height: 16
                 source: Qt.resolvedUrl("../icons/timer.svg")
+                sourceSize.width: Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1)))
+                sourceSize.height: Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1)))
                 smooth: true
             }
             Text {
@@ -1578,7 +1895,7 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                 color: root.cInkOnAccent
                 font.family: root.monoFont
                 font.pixelSize: 10
-                font.weight: Font.ExtraBold
+                font.weight: Font.Bold
                 font.hintingPreference: Font.PreferDefaultHinting
                 renderType: Text.NativeRendering
             }
@@ -1607,7 +1924,7 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                                 color: root.isSw ? "#FFE066" : root.cInkOnAccent
                                 font.family: root.monoFont
                                 font.pixelSize: 9
-                                font.weight: Font.ExtraBold
+                                font.weight: Font.Bold
                                 font.hintingPreference: Font.PreferDefaultHinting
                                 renderType: Text.NativeRendering
                             }
@@ -1624,7 +1941,7 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                                 color: root.isSw ? root.cInkOnAccent : "#FFE066"
                                 font.family: root.monoFont
                                 font.pixelSize: 9
-                                font.weight: Font.ExtraBold
+                                font.weight: Font.Bold
                                 font.hintingPreference: Font.PreferDefaultHinting
                                 renderType: Text.NativeRendering
                             }
@@ -1666,7 +1983,7 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                     color: root.cInkMuted
                     font.family: root.monoFont
                     font.pixelSize: 9
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
@@ -1691,7 +2008,7 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                         color: root.cInk
                         font.family: root.monoFont
                         font.pixelSize: 36
-                        font.weight: Font.ExtraBold
+                        font.weight: Font.Bold
                         font.hintingPreference: Font.PreferDefaultHinting
                         renderType: Text.NativeRendering
                     }
@@ -1703,7 +2020,7 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                         color: root.isDark ? "#FFC078" : "#C94C18"
                         font.family: root.monoFont
                         font.pixelSize: 19
-                        font.weight: Font.ExtraBold
+                        font.weight: Font.Bold
                         font.hintingPreference: Font.PreferDefaultHinting
                         renderType: Text.NativeRendering
                     }
@@ -1765,7 +2082,7 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                                 color: root.lapItems.length > 0 ? root.cInkOnAccent : root.cInkMuted
                                 font.family: root.monoFont
                                 font.pixelSize: 9
-                                font.weight: Font.ExtraBold
+                                font.weight: Font.Bold
                                 font.hintingPreference: Font.PreferDefaultHinting
                                 renderType: Text.NativeRendering
                             }
@@ -1814,7 +2131,7 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                                 color: root.statePresetMin === modelData ? root.cInkOnAccent : root.cInk
                                 font.family: root.monoFont
                                 font.pixelSize: 11
-                                font.weight: Font.ExtraBold
+                                font.weight: Font.Bold
                                 font.hintingPreference: Font.PreferDefaultHinting
                                 renderType: Text.NativeRendering
                             }
@@ -1856,7 +2173,7 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                         color: root.cInkOnAccent
                         font.family: root.monoFont
                         font.pixelSize: 12
-                        font.weight: Font.ExtraBold
+                        font.weight: Font.Bold
                         font.hintingPreference: Font.PreferDefaultHinting
                         renderType: Text.NativeRendering
                     }
@@ -1900,7 +2217,7 @@ def build_timer_qml(tokens: dict[str, Any], spec: dict[str, Any]) -> str:
                             color: root.isSw && root.swRunning ? root.cInkOnAccent : root.cInk
                             font.family: root.monoFont
                             font.pixelSize: 12
-                            font.weight: Font.ExtraBold
+                            font.weight: Font.Bold
                             font.hintingPreference: Font.PreferDefaultHinting
                             renderType: Text.NativeRendering
                         }
@@ -2038,6 +2355,28 @@ def build_all_widgets(tokens: dict[str, Any], root: Path) -> list[Path]:
                 '    property string playerName: hasPlayer ? String(model.currentPlayer.name || model.currentPlayer.serviceName || "") : ""\n    property string artist:',
                 1,
             )
+            media_helpers = (
+                "    Timer {\n"
+                "        id: seekRefreshTimer\n"
+                "        interval: 250\n"
+                "        repeat: false\n"
+                "        onTriggered: bridge.updatePosition()\n"
+                "    }\n\n"
+                "    function updatePosition() {\n"
+                "        if (model.currentPlayer && model.currentPlayer.updatePosition) {\n"
+                "            model.currentPlayer.updatePosition()\n"
+                "        }\n"
+                "    }\n\n"
+                "    function seekToFraction(frac) {\n"
+                "        var clamped = Math.max(0, Math.min(1, Number(frac) || 0))\n"
+                "        seekRatio(clamped)\n"
+                "        seekRefreshTimer.restart()\n"
+                "    }\n"
+                "}\n"
+            )
+            bridge_idx = bridge.rfind("}\n")
+            if bridge_idx != -1:
+                bridge = bridge[:bridge_idx] + media_helpers
             files[base / "contents" / "ui" / "MprisBridge.qml"] = bridge
         for path, content in files.items():
             write_text(path, content)
@@ -2053,18 +2392,18 @@ def build_all_widgets(tokens: dict[str, Any], root: Path) -> list[Path]:
         icons_dir.mkdir(parents=True, exist_ok=True)
         for fname, (icon_name, px_sz) in spec["icons"].items():
             ip = icons_dir / fname
-            ip.write_bytes(render_hugeicon_svg(icon_name, size=int(px_sz), stroke=c["ink"], stroke_width=1.5))
+            ip.write_bytes(render_hugeicon_svg(icon_name, size=int(px_sz), stroke=c["ink"], stroke_width=2.0))
             written.append(ip)
         if spec["builder"] == "notes":
             chalk_col = tokens.get("dark", {}).get("ink_primary", "#F4EFE6")
             cp = icons_dir / "close-chalk.svg"
-            cp.write_bytes(render_hugeicon_svg("Cancel01Icon", size=16, stroke=chalk_col, stroke_width=1.5))
+            cp.write_bytes(render_hugeicon_svg("Cancel01Icon", size=16, stroke=chalk_col, stroke_width=2.0))
             written.append(cp)
         if spec["builder"] == "media":
             chalk_col = tokens.get("dark", {}).get("ink_primary", "#F4EFE6")
             for chalk_name, chalk_icon in (("prev-chalk.svg", "PreviousIcon"), ("next-chalk.svg", "NextIcon")):
                 cp = icons_dir / chalk_name
-                cp.write_bytes(render_hugeicon_svg(chalk_icon, size=18, stroke=chalk_col, stroke_width=1.5))
+                cp.write_bytes(render_hugeicon_svg(chalk_icon, size=18, stroke=chalk_col, stroke_width=2.0))
                 written.append(cp)
             tp = icons_dir / "tonearm.svg"
             tp.write_bytes(tonearm_svg())

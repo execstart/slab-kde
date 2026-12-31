@@ -63,7 +63,7 @@ Item {
 
     Timer {
         id: posPoll
-        interval: 1000
+        interval: 250
         running: bridge.playing
         repeat: true
         onTriggered: {
@@ -95,10 +95,30 @@ Item {
         if (!model.currentPlayer || !canSeek || lengthMicros <= 0) return
         var clamped = Math.max(0, Math.min(1, ratio))
         var targetUs = Math.round(clamped * lengthMicros)
-        if (model.currentPlayer.position !== undefined && model.currentPlayer.SetPosition) {
+        if (typeof model.currentPlayer.setPosition === "function") {
+            model.currentPlayer.setPosition(targetUs)
+        } else if (model.currentPlayer.position !== undefined) {
             model.currentPlayer.position = targetUs
-        } else if (model.currentPlayer.Seek) {
+        } else if (typeof model.currentPlayer.Seek === "function") {
             model.currentPlayer.Seek(targetUs - positionMicros)
         }
+    }
+    Timer {
+        id: seekRefreshTimer
+        interval: 250
+        repeat: false
+        onTriggered: bridge.updatePosition()
+    }
+
+    function updatePosition() {
+        if (model.currentPlayer && model.currentPlayer.updatePosition) {
+            model.currentPlayer.updatePosition()
+        }
+    }
+
+    function seekToFraction(frac) {
+        var clamped = Math.max(0, Math.min(1, Number(frac) || 0))
+        seekRatio(clamped)
+        seekRefreshTimer.restart()
     }
 }

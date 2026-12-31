@@ -4,6 +4,7 @@ from __future__ import annotations
 import configparser
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -60,7 +61,7 @@ def _write_mode(mode: str) -> None:
 
 def _c_env() -> dict[str, str]:
     env = os.environ.copy()
-    env["LC_ALL"] = "C"
+    env["LC_ALL"] = "C.UTF-8"
     env["LANG"] = "C"
     return env
 
@@ -87,6 +88,103 @@ def _kwrite(file_name: str, group: str, key: str, value: str, dry_run: bool, swi
     _run([binary, "--file", file_name, "--group", group, "--key", key, value], dry_run, switched, label)
 
 
+def _live_session_allowed() -> bool:
+    if os.environ.get("SLAB_NO_LIVE_DBUS", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    home = Path.home().resolve()
+    checks = (
+        ("XDG_CONFIG_HOME", home / ".config"),
+        ("XDG_DATA_HOME", home / ".local" / "share"),
+        ("XDG_STATE_HOME", home / ".local" / "state"),
+    )
+    for env_name, default_dir in checks:
+        raw = os.environ.get(env_name, "").strip()
+        if not raw:
+            continue
+        try:
+            if Path(raw).resolve() != default_dir.resolve():
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def _update_ini_surgical(
+    path: Path,
+    section: str,
+    updates: dict[str, str],
+    only_if_present: set[str] | None = None,
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    optional = only_if_present or set()
+    lines: list[str] = []
+    if path.is_file():
+        lines = path.read_text(encoding="utf-8", errors="ignore").replace("\r\n", "\n").splitlines()
+    target_header = f"[{section}]"
+    out: list[str] = []
+    in_target = False
+    found_section = False
+    handled: set[str] = set()
+    last_content_idx = -1
+
+    def _flush_missing() -> None:
+        missing = [f"{k}={v}" for k, v in updates.items() if k not in handled and k not in optional]
+        if missing:
+            insert_at = last_content_idx + 1 if last_content_idx >= 0 else len(out)
+            out[insert_at:insert_at] = missing
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if in_target:
+                _flush_missing()
+                in_target = False
+            if stripped == target_header:
+                in_target = True
+                found_section = True
+                out.append(line)
+                last_content_idx = len(out) - 1
+                continue
+            out.append(line)
+            continue
+        if in_target and stripped and not stripped.startswith(("#", ";")) and "=" in line:
+            key = line.split("=", 1)[0].strip()
+            if key in updates:
+                indent = line[: len(line) - len(line.lstrip())]
+                out.append(f"{indent}{key}={updates[key]}")
+                handled.add(key)
+                last_content_idx = len(out) - 1
+                continue
+        out.append(line)
+        if in_target and stripped:
+            last_content_idx = len(out) - 1
+
+    if in_target:
+        _flush_missing()
+    elif not found_section:
+        missing = [f"{k}={v}" for k, v in updates.items() if k not in optional]
+        if missing:
+            if out and out[-1].strip():
+                out.append("")
+            out.append(target_header)
+            out.extend(missing)
+
+    payload = "\n".join(out) + "\n" if out else ""
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def _notify_icon_change(dry_run: bool, switched: list[str]) -> None:
     binary = shutil.which("dbus-send")
     if binary is None:
@@ -94,6 +192,9 @@ def _notify_icon_change(dry_run: bool, switched: list[str]) -> None:
         return
     if dry_run:
         switched.append("icon-notify:planned")
+        return
+    if not _live_session_allowed():
+        switched.append("icon-notify:skipped")
         return
     ok = True
     for group in range(6):
@@ -128,8 +229,6 @@ def _active_wallpaper_refs() -> list[str]:
         parser.read(cfg_path, encoding="utf-8")
     except Exception:
         return refs
-    import re
-
     pattern = re.compile(r"^\[Containments\]\[\d+\]\[Wallpaper\]\[org\.kde\.image\]\[General\]$")
     for section in parser.sections():
         normalized = section if section.startswith("[") else "[" + section
@@ -167,15 +266,14 @@ def _wallpaper_candidates(target: str) -> list[Path]:
     for base in (data_home / "wallpapers" / pkg, data_home / "wallpapers" / slug):
         for name in names:
             candidates.append(base / name)
-        for name in names:
-            candidates.append(base / "contents" / "images" / name)
+        candidates.append(base / "contents" / "images" / "1920x1080.png")
     script_path = Path(__file__).resolve()
     for parent in script_path.parents:
         for rel in (Path("dist") / "wallpapers" / pkg, Path("dist") / "wallpapers" / slug, Path("wallpapers") / pkg):
             base = parent / rel
             for name in names:
                 candidates.append(base / name)
-            candidates.append(base / "contents" / "images" / ("1920x1080.png" if target == "dark" else "1920x1080.png"))
+            candidates.append(base / "contents" / "images" / "1920x1080.png")
     found: list[Path] = []
     seen: set[str] = set()
     for cand in candidates:
@@ -205,16 +303,50 @@ def _swap_wallpaper(target: str, dry_run: bool, switched: list[str]) -> None:
     if dry_run:
         switched.append("wallpaper:planned")
         return
+    if not _live_session_allowed():
+        switched.append("wallpaper:skipped")
+        return
+    qdbus = _qdbus_bin()
+    pager_js = (
+        "try {"
+        "  var stamp = String(Date.now());"
+        "  var containers = [];"
+        "  if (typeof panels === 'function') containers = containers.concat(panels());"
+        "  if (typeof desktops === 'function') containers = containers.concat(desktops());"
+        "  for (var ci = 0; ci < containers.length; ci++) {"
+        "    var ws = containers[ci].widgets ? containers[ci].widgets() : [];"
+        "    for (var wi = 0; wi < ws.length; wi++) {"
+        "      var w = ws[wi];"
+        "      if (w && w.type === 'org.kde.slab.pager') {"
+        "        w.currentConfigGroup = ['Configuration', 'General'];"
+        "        w.writeConfig('wallpaperStamp', stamp);"
+        "        if (typeof w.reloadConfig === 'function') w.reloadConfig();"
+        "      }"
+        "    }"
+        "  }"
+        "} catch (e) {}"
+    )
     binary = shutil.which("plasma-apply-wallpaperimage")
     if binary is not None:
         try:
-            proc = subprocess.run([binary, dest], capture_output=True, text=True, timeout=3.0, check=False, env=_c_env())
+            proc = subprocess.run([binary, dest], capture_output=True, text=True, timeout=8.0, check=False, env=_c_env())
             if proc.returncode == 0:
+                if qdbus is not None:
+                    try:
+                        subprocess.run(
+                            [qdbus, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", pager_js],
+                            capture_output=True,
+                            text=True,
+                            timeout=5.0,
+                            check=False,
+                            env=_c_env(),
+                        )
+                    except Exception:
+                        pass
                 switched.append("wallpaper:ok")
                 return
         except Exception:
             pass
-    qdbus = _qdbus_bin()
     if qdbus is not None:
         uri = Path(dest).resolve().as_uri()
         js = (
@@ -225,13 +357,14 @@ def _swap_wallpaper(target: str, dry_run: bool, switched: list[str]) -> None:
             "  d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];"
             "  d.writeConfig('Image', " + json.dumps(uri) + ");"
             "}"
+            + pager_js
         )
         try:
             proc = subprocess.run(
                 [qdbus, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js],
                 capture_output=True,
                 text=True,
-                timeout=3.0,
+                timeout=8.0,
                 check=False,
                 env=_c_env(),
             )
@@ -250,16 +383,7 @@ def _kvantum_config(target: str, dry_run: bool, switched: list[str], label: str)
     raw = os.environ.get("XDG_CONFIG_HOME", "").strip()
     cfg_path = (Path(raw) if raw else Path.home() / ".config") / "Kvantum" / "kvantum.kvconfig"
     try:
-        cfg_path.parent.mkdir(parents=True, exist_ok=True)
-        parser = configparser.ConfigParser(interpolation=None, strict=False)
-        parser.optionxform = str
-        if cfg_path.is_file():
-            parser.read(cfg_path, encoding="utf-8")
-        if not parser.has_section("General"):
-            parser.add_section("General")
-        parser.set("General", "theme", theme)
-        with open(cfg_path, "w", encoding="utf-8", newline="\n") as handle:
-            parser.write(handle)
+        _update_ini_surgical(cfg_path, "General", {"theme": theme})
         switched.append(f"{label}:ok")
     except Exception:
         switched.append(f"{label}:skipped")
@@ -295,8 +419,6 @@ def _konsole_profile(target: str, dry_run: bool, switched: list[str]) -> None:
     except Exception:
         switched.append("konsole:skipped")
 
-
-import re
 
 _GTK_MARKER_RE = re.compile(
     r"/\* BEGIN SLAB(?: (?:LIGHT|DARK))? OVERRIDE \*/.*?/\* END SLAB(?: (?:LIGHT|DARK))? OVERRIDE \*/[ \t]*\r?\n?",
@@ -475,35 +597,24 @@ def _gtk_settings_ini(target: str, dry_run: bool, switched: list[str]) -> None:
             continue
         ini_path = config_home / ver / "settings.ini"
         try:
-            ini_path.parent.mkdir(parents=True, exist_ok=True)
-            parser = configparser.ConfigParser(interpolation=None, strict=False)
-            parser.optionxform = str
-            if ini_path.is_file():
-                parser.read(ini_path, encoding="utf-8")
-            if not parser.has_section("Settings"):
-                parser.add_section("Settings")
-            parser.set("Settings", "gtk-application-prefer-dark-theme", prefer_dark)
-            if parser.has_option("Settings", "gtk-theme-name") and gtk_theme_exists:
-                parser.set("Settings", "gtk-theme-name", gtk_theme)
-            if parser.has_option("Settings", "gtk-icon-theme-name"):
-                parser.set("Settings", "gtk-icon-theme-name", icon_theme)
-            fd, tmp_name = tempfile.mkstemp(prefix=".settings.", suffix=".tmp", dir=str(ini_path.parent))
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-                    parser.write(handle)
-                os.replace(tmp_name, ini_path)
-            except Exception:
-                try:
-                    os.unlink(tmp_name)
-                except OSError:
-                    pass
-                raise
+            updates = {
+                "gtk-application-prefer-dark-theme": prefer_dark,
+                "gtk-icon-theme-name": icon_theme,
+            }
+            only_if_present = {"gtk-icon-theme-name"}
+            if gtk_theme_exists:
+                updates["gtk-theme-name"] = gtk_theme
+                only_if_present.add("gtk-theme-name")
+            _update_ini_surgical(ini_path, "Settings", updates, only_if_present=only_if_present)
             switched.append(f"{label}:ok")
         except Exception:
             switched.append(f"{label}:skipped")
     qdbus = _qdbus_bin()
     if qdbus is not None:
-        _run([qdbus, "org.kde.kded6", "/kded", "org.kde.kded6.loadModule", "kde_gtk_config"], dry_run, switched, "gtk-reload")
+        if not dry_run and not _live_session_allowed():
+            switched.append("gtk-reload:skipped")
+        else:
+            _run([qdbus, "org.kde.kded6", "/kded", "org.kde.kded6.loadModule", "kde_gtk_config"], dry_run, switched, "gtk-reload")
 
 
 def _gsettings_sync(target: str, dry_run: bool, switched: list[str]) -> None:
@@ -515,6 +626,9 @@ def _gsettings_sync(target: str, dry_run: bool, switched: list[str]) -> None:
         switched.append("gsettings-color-scheme:planned")
         switched.append("gsettings-gtk-theme:planned")
         switched.append("gsettings-icon-theme:planned")
+        return
+    if not _live_session_allowed():
+        switched.append("gsettings:skipped")
         return
     try:
         proc = subprocess.run([binary, "list-schemas"], capture_output=True, text=True, timeout=3.0, check=False, env=_c_env())
@@ -548,8 +662,7 @@ def _restart_portal(dry_run: bool, switched: list[str]) -> None:
     if dry_run:
         switched.append("portal-restart:planned")
         return
-    cfg_home = os.environ.get("XDG_CONFIG_HOME", "").strip()
-    if cfg_home and Path(cfg_home) != Path.home() / ".config":
+    if not _live_session_allowed():
         switched.append("portal-restart:skipped")
         return
     _run(["systemctl", "--user", "try-restart", "plasma-xdg-desktop-portal-kde.service"], False, switched, "portal-restart", timeout=4.0)
@@ -572,7 +685,7 @@ def _cursor_theme(target: str, dry_run: bool, switched: list[str]) -> None:
         switched.append("cursor:skipped")
         return
     apply_cursor = shutil.which("plasma-apply-cursortheme")
-    if apply_cursor is not None:
+    if apply_cursor is not None and _live_session_allowed():
         _run([apply_cursor, cursor], False, switched, "cursor")
         return
     _kwrite("kcminputrc", "Mouse", "cursorTheme", cursor, False, switched, "cursor")
@@ -587,21 +700,20 @@ def switch_mode(target: str, *, no_wallpaper: bool = False, dry_run: bool = Fals
     lnf = "org.kde.slab-dark" if target == "dark" else "org.kde.slab-light"
     icons = "slab-icons-dark" if target == "dark" else "slab-icons-light"
     aurorae = f"__aurorae__svg__{slug}"
-    if not dry_run:
-        _write_mode(target)
-    else:
-        switched.append("state:planned")
+    live_ok = _live_session_allowed()
     _kwrite("kdeglobals", "Icons", "Theme", icons, dry_run, switched, "icons")
-    _notify_icon_change(dry_run, switched)
     _cursor_theme(target, dry_run, switched)
     apply_scheme = shutil.which("plasma-apply-colorscheme")
-    if apply_scheme is not None:
+    if apply_scheme is not None and (dry_run or live_ok):
         _run([apply_scheme, scheme], dry_run, switched, "colorscheme")
     else:
         _kwrite("kdeglobals", "General", "ColorScheme", scheme, dry_run, switched, "colorscheme")
     theme_binary = shutil.which("plasma-apply-desktoptheme")
     if theme_binary is not None:
-        _run([theme_binary, slug], dry_run, switched, "plasma-style")
+        if dry_run or live_ok:
+            _run([theme_binary, slug], dry_run, switched, "plasma-style")
+        else:
+            switched.append("plasma-style:skipped")
     kvantummanager = shutil.which("kvantummanager")
     if kvantummanager is not None:
         _run([kvantummanager, "--set", scheme], dry_run, switched, "kvantum")
@@ -610,10 +722,14 @@ def switch_mode(target: str, *, no_wallpaper: bool = False, dry_run: bool = Fals
     _kwrite("ksplashrc", "KSplash", "Theme", lnf, dry_run, switched, "splash")
     _kwrite("kscreenlockerrc", "Daemon", "Theme", lnf, dry_run, switched, "lockscreen")
     _kwrite("kwinrc", "org.kde.kdecoration2", "theme", aurorae, dry_run, switched, "aurorae")
+    _kwrite("kwinrc", "TabBox", "LayoutName", slug, dry_run, switched, "tabbox")
     _kwrite("plasmanotifyrc", "Notifications", "PopupPosition", "TopRight", dry_run, switched, "notification-popup-position")
     qdbus = _qdbus_bin()
     if qdbus is not None:
-        _run([qdbus, "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"], dry_run, switched, "kwin-reconfigure")
+        if dry_run or live_ok:
+            _run([qdbus, "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"], dry_run, switched, "kwin-reconfigure")
+        else:
+            switched.append("kwin-reconfigure:skipped")
     _konsole_profile(target, dry_run, switched)
     _gtk_css(target, dry_run, switched)
     _gtk_settings_ini(target, dry_run, switched)
@@ -622,7 +738,12 @@ def switch_mode(target: str, *, no_wallpaper: bool = False, dry_run: bool = Fals
         switched.append("wallpaper:skipped")
     else:
         _swap_wallpaper(target, dry_run, switched)
+    _notify_icon_change(dry_run, switched)
     _restart_portal(dry_run, switched)
+    if not dry_run:
+        _write_mode(target)
+    else:
+        switched.append("state:planned")
     return {"ok": True, "mode": target, "switched": switched, "dry_run": dry_run}
 
 

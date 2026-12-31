@@ -13,9 +13,26 @@
 *.theme text eol=lf
 *.yml text eol=lf
 *.txt text eol=lf
+*.qml text eol=lf
+*.xml text eol=lf
+*.kvconfig text eol=lf
+*.jsonc text eol=lf
+*.profile text eol=lf
+*.js text eol=lf
+*.html text eol=lf
 plasmarc text eol=lf
 colors text eol=lf
 slab-lightrc text eol=lf
+slab-darkrc text eol=lf
+defaults text eol=lf
+qmldir text eol=lf
+LICENSE text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
 *.png binary
+*.jpg binary
+*.webp binary
+*.ttf binary
 *.tar.gz binary
 *.zip binary
+*.plasmoid binary

@@ -29,8 +29,15 @@ jobs:
       - name: Compile all deliverables deterministically from tokens.json (offline, no .tools/)
         run: python3 scripts/build_all.py
 
-      - name: Assert zero uncommitted text drift in dist/ and extras/
-        run: git -c core.fileMode=false diff --exit-code HEAD -- dist/ extras/ ':(exclude)*.png' ':(exclude)*.jpg' ':(exclude)*.jpeg'
+      - name: Assert zero uncommitted or untracked drift in dist/, extras/, docs/badges/, and TRADEMARKS.md
+        run: |
+          git -c core.fileMode=false diff --exit-code HEAD -- dist/ extras/ docs/badges/ ':(exclude)*.png' ':(exclude)*.jpg' ':(exclude)*.jpeg'
+          untracked="$(git status --porcelain -- dist/ extras/ docs/badges/ TRADEMARKS.md | grep '^??' || true)"
+          if [ -n "$untracked" ]; then
+            echo "Untracked generated files detected:" >&2
+            echo "$untracked" >&2
+            exit 1
+          fi
 
       - name: Render 100/125/150/200 percent previews and seam composites
         env:
@@ -57,9 +64,21 @@ jobs:
           chown -R ci:ci /tmp/slab-ci-prefix
           runuser -u ci -- env -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME HOME=/home/ci bash install.sh --prefix /tmp/slab-ci-prefix --no-fonts
           runuser -u ci -- env -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME HOME=/home/ci bash uninstall.sh --prefix /tmp/slab-ci-prefix
-          rm -rf /tmp/slab-ci-prefix /tmp/ci-runtime
+          rm -rf /tmp/slab-ci-prefix
 
-      - name: Assert every tracked shell script is git mode 100755
+      - name: Isolated tarball complete bundle install and uninstall smoke test
+        run: |
+          rm -rf /tmp/slab-tar-smoke /tmp/slab-tar-prefix
+          mkdir -p /tmp/slab-tar-smoke /tmp/slab-tar-prefix
+          tar -xzf release/slab-light-v*-complete.tar.gz -C /tmp/slab-tar-smoke
+          bundle_dir="$(find /tmp/slab-tar-smoke -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -n "$bundle_dir"
+          chown -R ci:ci /tmp/slab-tar-smoke /tmp/slab-tar-prefix
+          runuser -u ci -- env -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME HOME=/home/ci bash "${bundle_dir}/install.sh" --prefix /tmp/slab-tar-prefix --no-apply --no-fonts
+          runuser -u ci -- env -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME HOME=/home/ci bash "${bundle_dir}/uninstall.sh" --prefix /tmp/slab-tar-prefix
+          rm -rf /tmp/slab-tar-smoke /tmp/slab-tar-prefix /tmp/ci-runtime
+
+      - name: Assert every tracked shell script and shebang Python script is git mode 100755
         run: |
           non_exec="$(git ls-files -s -- '*.sh' | awk '$1 != "100755"')"
           if [ -n "$non_exec" ]; then
@@ -68,6 +87,18 @@ jobs:
             exit 1
           fi
           test -n "$(git ls-files -s -- '*.sh')"
+          non_exec_py="$(git ls-files -s -- 'scripts/*.py' | while read -r mode obj stage path; do
+            if [ -f "$path" ] && head -n 1 "$path" | grep -q '^#!'; then
+              if [ "$mode" != "100755" ]; then
+                echo "$mode $path"
+              fi
+            fi
+          done)"
+          if [ -n "$non_exec_py" ]; then
+            echo "Non-executable shebang Python scripts:" >&2
+            echo "$non_exec_py" >&2
+            exit 1
+          fi
 
       - name: Syntax-check all shell scripts
         run: bash -n install.sh uninstall.sh scripts/*.sh
@@ -79,5 +110,4 @@ jobs:
           name: slab-light-release-archives
           path: |
             release/*.tar.gz
-            release/*.zip
             release/SHA256SUMS.txt

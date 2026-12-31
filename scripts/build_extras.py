@@ -101,12 +101,18 @@ def render_konsole_profile(tokens: dict[str, Any]) -> str:
     )
 
 
+def _format_author(meta: dict[str, Any]) -> str:
+    name = meta["author_name"]
+    email = str(meta.get("author_email", "")).strip()
+    return f"{name} <{email}>" if email else name
+
+
 def render_chrome_manifest(tokens: dict[str, Any]) -> str:
     m = tokens["meta"]
     c = tokens["colors"]
     payload = {
         "manifest_version": 3,
-        "name": "Slab Light — Neo-Brutalist Paper Theme",
+        "name": "Slab Light - Neo-Brutalist Paper Theme",
         "version": m["version"],
         "description": "Warm paper canvas, hero yellow titlebar, and crisp ink contrast for Chrome & Chromium.",
         "theme": {
@@ -133,8 +139,8 @@ def render_chrome_readme(tokens: dict[str, Any]) -> str:
     m = tokens["meta"]
     return "\n".join(
         [
-            f"Slab Light v{m['version']} — Google Chrome / Chromium Theme",
-            f"Author: {m['author_name']} <{m['author_email']}>",
+            f"Slab Light v{m['version']} - Google Chrome / Chromium Theme",
+            f"Author: {_format_author(m)}",
             "",
             "Install locally in Chrome / Chromium:",
             "1. Open chrome://extensions in a new tab.",

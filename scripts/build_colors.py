@@ -199,6 +199,12 @@ def render_colors_ini(tokens: dict[str, Any], *, include_color_effects: bool) ->
     return "\n".join(sections)
 
 
+def _format_author(meta: dict[str, Any]) -> str:
+    name = meta["author_name"]
+    email = str(meta.get("author_email", "")).strip()
+    return f"{name} <{email}>" if email else name
+
+
 def render_konsole_colorscheme(tokens: dict[str, Any]) -> str:
     m = tokens["meta"]
     c = tokens["colors"]
@@ -206,7 +212,7 @@ def render_konsole_colorscheme(tokens: dict[str, Any]) -> str:
 
     lines: list[str] = [
         f"# {m['display_name']} Konsole Color Scheme v{m['version']}",
-        f"# Author: {m['author_name']} <{m['author_email']}>",
+        f"# Author: {_format_author(m)}",
         f"# License: {m['license_code']}",
         "",
         "[Background]",
@@ -276,13 +282,13 @@ def render_kate_theme(tokens: dict[str, Any]) -> str:
     theme = {
         "metadata": {
             "name": m["display_name"],
-            "author": f"{m['author_name']} <{m['author_email']}>",
+            "author": _format_author(m),
             "license": m["license_code"],
             "revision": 1,
         },
         "editor-colors": {
             "BackgroundColor": c["canvas"],
-            "BracketMatching": c["accent_secondary"],
+            "BracketMatching": c.get("bracket_matching", c["accent_secondary"]),
             "CodeFolding": c["surface_inactive"],
             "CurrentLine": c["canvas_alt"],
             "CurrentLineNumber": c["ink"],
@@ -297,9 +303,9 @@ def render_kate_theme(tokens: dict[str, Any]) -> str:
             "MarkExecution": c["positive_fill"],
             "MarkWarning": c["neutral_text"],
             "ModifiedLines": c["accent_primary"],
-            "ReplaceHighlight": c["accent_tertiary_fill"],
+            "ReplaceHighlight": c.get("replace_highlight", c["accent_tertiary_fill"]),
             "SavedLines": c["positive_text"],
-            "SearchHighlight": c["accent_secondary"],
+            "SearchHighlight": c.get("search_highlight", c["accent_secondary"]),
             "Separator": c["ink"],
             "SpellChecking": c["negative_text"],
             "TabMarker": c["ink_disabled"],
@@ -355,7 +361,7 @@ def render_kitty_conf(tokens: dict[str, Any]) -> str:
     accent_fg = c.get("ink_on_accent", c["ink"])
     lines = [
         f"# {m['display_name']} Kitty Theme v{m['version']}",
-        f"# Author: {m['author_name']} <{m['author_email']}>",
+        f"# Author: {_format_author(m)}",
         f"# License: {m['license_code']}",
         "",
         f"foreground {c['ink']}",
@@ -388,7 +394,7 @@ def render_alacritty_toml(tokens: dict[str, Any]) -> str:
     names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
     lines = [
         f"# {m['display_name']} Alacritty Theme v{m['version']}",
-        f"# Author: {m['author_name']} <{m['author_email']}>",
+        f"# Author: {_format_author(m)}",
         f"# License: {m['license_code']}",
         "",
         "[colors.primary]",

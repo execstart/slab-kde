@@ -59,7 +59,7 @@ WMO_TABLE: dict[int, tuple[str, str, str]] = {
 
 
 def _http_json(url: str, timeout: float = 5.0) -> dict[str, Any]:
-    req = urllib.request.Request(url, headers={"User-Agent": "SlabLight-Weather/0.7"})
+    req = urllib.request.Request(url, headers={"User-Agent": "SlabKDE-Weather/1.2.6"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -172,6 +172,7 @@ def _needs_city_payload(city_query: str) -> dict[str, Any]:
         "icon": "clear-day",
         "updated": "--:--",
         "ts": 0,
+        "is_auto": True,
         "hourly": [],
     }
 
@@ -186,10 +187,11 @@ def _save_city_override(city: str) -> None:
     if clean:
         _write_atomic(CITY_OVERRIDE_FILE, {"city": clean, "ts": time.time()})
     else:
-        try:
-            CITY_OVERRIDE_FILE.unlink()
-        except FileNotFoundError:
-            pass
+        for path in (CITY_OVERRIDE_FILE, LEGACY_CITY_OVERRIDE_FILE):
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
 
 
 def _load_city_override() -> str:
@@ -227,7 +229,7 @@ def fetch_weather(city_override: str, force: bool) -> dict[str, Any]:
             "https://api.open-meteo.com/v1/forecast"
             f"?latitude={lat:.4f}&longitude={lon:.4f}"
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
-            "&hourly=temperature_2m,weather_code,is_day"
+            "&hourly=temperature_2m,weather_code,is_day,precipitation_probability"
             "&daily=temperature_2m_max,temperature_2m_min"
             "&forecast_days=2&timezone=auto"
         )
@@ -242,6 +244,7 @@ def fetch_weather(city_override: str, force: bool) -> dict[str, Any]:
         h_temps = hourly.get("temperature_2m", [])
         h_codes = hourly.get("weather_code", [])
         h_days = hourly.get("is_day", [])
+        h_rain = hourly.get("precipitation_probability", [])
 
         cur_time_str = str(cur.get("time", ""))[:13]
         start_idx = 0
@@ -259,6 +262,12 @@ def fetch_weather(city_override: str, force: bool) -> dict[str, Any]:
                 sc = int(h_codes[si]) if si < len(h_codes) else cur_code
                 sd = int(h_days[si]) if si < len(h_days) else cur_day
                 s_cond, s_icon = _map_wmo(sc, sd)
+                rain_val: int | None = None
+                if si < len(h_rain) and h_rain[si] is not None:
+                    try:
+                        rain_val = max(0, min(100, round(float(h_rain[si]))))
+                    except (TypeError, ValueError):
+                        rain_val = None
                 slots.append(
                     {
                         "label": f"+{offset}h",
@@ -266,6 +275,7 @@ def fetch_weather(city_override: str, force: bool) -> dict[str, Any]:
                         "temp": round(float(h_temps[si])),
                         "icon": s_icon,
                         "condition": s_cond,
+                        "rain_pct": rain_val,
                     }
                 )
 
@@ -278,6 +288,7 @@ def fetch_weather(city_override: str, force: bool) -> dict[str, Any]:
 
         payload: dict[str, Any] = {
             "ok": True,
+            "is_auto": not bool(effective_city),
             "stale": False,
             "city": city_name,
             "city_query": effective_city,
@@ -312,6 +323,7 @@ def fetch_weather(city_override: str, force: bool) -> dict[str, Any]:
             "ok": False,
             "offline": True,
             "needs_city": False,
+            "is_auto": False,
             "stale": False,
             "city": effective_city,
             "city_query": effective_city,
@@ -330,7 +342,8 @@ def fetch_weather(city_override: str, force: bool) -> dict[str, Any]:
             "updated": "--:--",
             "ts": 0,
             "error": str(exc),
-            "hourly": [],
+            "is_auto": True,
+        "hourly": [],
         }
 def main() -> int:
     parser = argparse.ArgumentParser()

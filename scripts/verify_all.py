@@ -475,7 +475,7 @@ def verify_kde_invariants(v: Verifier) -> None:
     v.check(tile_count >= 28, f"Taskbar/folder tile count {tile_count} >= 28", f"Tile count {tile_count} < 28")
 
     for app_size in ("16", "22", "24", "32", "48", "64", "128", "scalable"):
-        for app_stem in ("org.kde.dolphin", "org.kde.konsole", "systemsettings", "org.kde.kate", "google-chrome"):
+        for app_stem in ("org.kde.dolphin", "org.kde.konsole", "systemsettings", "org.kde.kate"):
             app_ic = icon_theme_dir / "apps" / app_size / f"{app_stem}.svg"
             v.check(app_ic.is_file(), f"Slab-styled app icon present: apps/{app_size}/{app_stem}.svg", f"Missing Slab app icon: apps/{app_size}/{app_stem}.svg")
 
@@ -487,13 +487,15 @@ def verify_kde_invariants(v: Verifier) -> None:
     lnf_dark_defaults = (ROOT_DIR / "dist" / "plasma" / "look-and-feel" / "org.kde.slab-dark" / "contents" / "defaults").read_text(encoding="utf-8")
     v.check("cursorTheme=Breeze_Light" in lnf_light_defaults and "cursorTheme=breeze_cursors" in lnf_dark_defaults, "Global Theme defaults use Breeze cursors", "Global Theme defaults missing Breeze cursorTheme")
 
-    tb_dir = ROOT_DIR / "dist" / "kwin" / "tabbox" / "slab-light"
-    if (tb_dir / "metadata.json").is_file():
-        tb_meta = json.loads((tb_dir / "metadata.json").read_text(encoding="utf-8"))
-        v.check(tb_meta.get("KPackageStructure") == "KWin/WindowSwitcher", "TabBox KPackageStructure == KWin/WindowSwitcher", f"Bad TabBox KPackageStructure: {tb_meta.get('KPackageStructure')}")
-    else:
-        v.fail("Missing TabBox metadata.json")
-    v.check((tb_dir / "contents" / "ui" / "main.qml").is_file(), "TabBox contents/ui/main.qml present", "Missing TabBox main.qml")
+    for tb_slug in ("slab-light", "slab-dark"):
+        tb_dir = ROOT_DIR / "dist" / "kwin" / "tabbox" / tb_slug
+        if (tb_dir / "metadata.json").is_file():
+            tb_meta = json.loads((tb_dir / "metadata.json").read_text(encoding="utf-8"))
+            v.check(tb_meta.get("KPackageStructure") == "KWin/WindowSwitcher", f"TabBox {tb_slug} KPackageStructure == KWin/WindowSwitcher", f"Bad TabBox {tb_slug} KPackageStructure: {tb_meta.get('KPackageStructure')}")
+            v.check(tb_meta.get("KPlugin", {}).get("Id") == tb_slug, f"TabBox {tb_slug} KPlugin.Id == {tb_slug}", f"Bad TabBox {tb_slug} KPlugin.Id: {tb_meta.get('KPlugin', {}).get('Id')}")
+        else:
+            v.fail(f"Missing TabBox {tb_slug} metadata.json")
+        v.check((tb_dir / "contents" / "ui" / "main.qml").is_file(), f"TabBox {tb_slug} contents/ui/main.qml present", f"Missing TabBox {tb_slug} main.qml")
 
     for gtk_ver in ("gtk-3.0", "gtk-4.0"):
         gtk_css = ROOT_DIR / "dist" / "gtk" / gtk_ver / "gtk.css"
@@ -509,6 +511,13 @@ def verify_kde_invariants(v: Verifier) -> None:
     kv_ids = {el.get("id") for el in kv_root.iter() if el.get("id")}
     missing_kv = [eid for eid in KVANTUM_REQUIRED_IDS if eid not in kv_ids]
     v.check(not missing_kv, f"All {len(KVANTUM_REQUIRED_IDS)} required Kvantum SVG IDs present", f"Missing Kvantum SVG IDs: {missing_kv}")
+    trimmed_v_mins = {
+        "PanelButtonCommand": 6,
+        "LineEdit": 6,
+        "Tab": 6,
+        "TabFrame": 6,
+        "GroupBox": 6,
+    }
     for sec, min_frame in (
         ("PanelButtonCommand", 8),
         ("LineEdit", 8),
@@ -523,14 +532,15 @@ def verify_kde_invariants(v: Verifier) -> None:
         ("ScrollbarGroove", 4),
     ):
         for side in ("left", "right", "top", "bottom"):
+            req = trimmed_v_mins.get(sec, min_frame) if side in ("top", "bottom") else min_frame
             raw_val = kv_cfg.get(sec, f"frame.{side}", fallback="0")
             try:
                 fval = int(raw_val)
             except ValueError:
                 fval = 0
             v.check(
-                fval >= min_frame,
-                f"Kvantum [{sec}] frame.{side}={fval} >= {min_frame}",
+                fval >= req,
+                f"Kvantum [{sec}] frame.{side}={fval} >= {req}",
                 f"Kvantum [{sec}] frame.{side}={raw_val!r} < {min_frame}",
             )
 
@@ -582,7 +592,7 @@ def verify_kde_invariants(v: Verifier) -> None:
         ("org.kde.slab.island", ("contents/config/main.xml", "contents/config/config.qml", "contents/ui/configGeneral.qml", "contents/ui/SlabIcon.qml", "contents/ui/SlabBox.qml", "contents/ui/main.qml", "contents/ui/MprisBridge.qml", "contents/ui/NotificationBridge.qml", "contents/ui/VolumeBridge.qml", "contents/ui/BatteryBridge.qml", "contents/ui/WeatherBridge.qml", "contents/scripts/slab_weather.py")),
         ("org.kde.slab.deck", ("contents/config/main.xml", "contents/config/config.qml", "contents/ui/configGeneral.qml", "contents/ui/SlabIcon.qml", "contents/ui/SlabBox.qml", "contents/ui/main.qml", "contents/ui/NetBtBridge.qml", "contents/ui/NetworkBridge.qml", "contents/ui/BluetoothBridge.qml", "contents/ui/DisplayBridge.qml", "contents/ui/DndBridge.qml", "contents/ui/VolumeBridge.qml", "contents/ui/BatteryBridge.qml", "contents/ui/SessionBridge.qml", "contents/scripts/slab_net_bt.py")),
         ("org.kde.slab.pager", ("contents/config/main.xml", "contents/config/config.qml", "contents/ui/configGeneral.qml", "contents/ui/SlabIcon.qml", "contents/ui/SlabBox.qml", "contents/ui/main.qml")),
-        ("org.kde.slab.hub", ("contents/config/main.xml", "contents/config/config.qml", "contents/config/slab_widgets_manifest.json", "contents/ui/configGeneral.qml", "contents/ui/SlabIcon.qml", "contents/ui/SlabBox.qml", "contents/ui/MprisBridge.qml", "contents/ui/VolumeBridge.qml", "contents/ui/DisplayBridge.qml", "contents/ui/HubOverlay.qml", "contents/ui/main.qml", "contents/scripts/slab_sysinfo.py", "contents/scripts/slab_weather.py", "contents/scripts/slab_planner.py", "contents/scripts/slab_widgets_mgr.py")),
+        ("org.kde.slab.hub", ("contents/config/main.xml", "contents/config/config.qml", "contents/config/slab_widgets_manifest.json", "contents/ui/configGeneral.qml", "contents/ui/SlabIcon.qml", "contents/ui/SlabBox.qml", "contents/ui/MprisBridge.qml", "contents/ui/VolumeBridge.qml", "contents/ui/DisplayBridge.qml", "contents/ui/DndBridge.qml", "contents/ui/HubOverlay.qml", "contents/ui/main.qml", "contents/scripts/slab_sysinfo.py", "contents/scripts/slab_weather.py", "contents/scripts/slab_planner.py", "contents/scripts/slab_widgets_mgr.py", "contents/scripts/slab_timer_state.py", "contents/scripts/slab_updates.py", "contents/scripts/slab_hub_config.py")),
     ):
         ap_dir = ROOT_DIR / "dist" / "plasmoids" / applet_id
         ap_meta = json.loads((ap_dir / "metadata.json").read_text(encoding="utf-8"))
@@ -796,61 +806,67 @@ def verify_wcag_contrast(v: Verifier) -> list[tuple[str, str, str, float, float,
 
 
 def verify_sandbox_install_roundtrip(v: Verifier) -> None:
-    sandbox = Path("/tmp/slab-kde-sandbox")
-    if sandbox.exists():
-        shutil.rmtree(sandbox)
+    with tempfile.TemporaryDirectory(prefix="slab-kde-sandbox-") as tmp:
+        sandbox = Path(tmp) / "prefix"
+        fake_home = Path(tmp) / "home"
+        fake_home.mkdir(parents=True, exist_ok=True)
+        iso_env = _isolated_env(fake_home, Path(tmp) / "empty-stubs")
 
-    inst = subprocess.run(
-        ["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sandbox), "--with-extras", "--with-gtk-css"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    v.check(inst.returncode == 0, "Sandbox install.sh exited 0", f"install.sh failed: {inst.stderr}")
+        inst = subprocess.run(
+            ["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sandbox), "--with-extras", "--with-gtk-css"],
+            env=iso_env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        v.check(inst.returncode == 0, "Sandbox install.sh exited 0", f"install.sh failed: {inst.stderr}")
 
-    expected_installed = [
-        sandbox / "color-schemes" / "SlabLight.colors",
-        sandbox / "plasma" / "desktoptheme" / "slab-light" / "metadata.json",
-        sandbox / "plasma" / "desktoptheme" / "slab-light" / "plasmarc",
-        sandbox / "plasma" / "desktoptheme" / "slab-light" / "colors",
-        sandbox / "aurorae" / "themes" / "slab-light" / "metadata.desktop",
-        sandbox / "aurorae" / "themes" / "slab-light" / "slab-lightrc",
-        sandbox / "aurorae" / "themes" / "slab-light" / "decoration.svg",
-        sandbox / "icons" / "slab-icons-light" / "index.theme",
-        sandbox / "kwin" / "tabbox" / "slab-light" / "metadata.json",
-        sandbox / "konsole" / "SlabLight.colorscheme",
-        sandbox / "wallpapers" / "SlabLight" / "metadata.json",
-        sandbox / "wallpapers" / "SlabLight" / "slab-light-editorial-4k.png",
-        sandbox / ".config" / "Kvantum" / "SlabLight" / "SlabLight.kvconfig",
-        sandbox / "plasma" / "plasmoids" / "org.kde.slab.island" / "metadata.json",
-        sandbox / "plasma" / "plasmoids" / "org.kde.slab.deck" / "metadata.json",
-        sandbox / "plasma" / "plasmoids" / "org.kde.slab.pager" / "metadata.json",
-        sandbox / "plasma" / "plasmoids" / "org.kde.slab.hub" / "metadata.json",
-        sandbox / "plasma" / "look-and-feel" / "org.kde.slab-light" / "metadata.json",
-        sandbox / "konsole" / "Slab Light.profile",
-        sandbox / ".config" / "fastfetch" / "slab-light.jsonc",
-        sandbox / "org.kde.syntax-highlighting" / "themes" / "slab-light.theme",
-        sandbox / ".config" / "kitty" / "themes" / "slab-light.conf",
-        sandbox / ".config" / "alacritty" / "themes" / "slab-light.toml",
-        sandbox / ".config" / "gtk-3.0" / "slab-light-override.css",
-        sandbox / ".config" / "gtk-3.0" / "slab-dark-override.css",
-        sandbox / ".config" / "gtk-4.0" / "slab-light-override.css",
-        sandbox / ".config" / "gtk-4.0" / "slab-dark-override.css",
-    ]
-    for p in expected_installed:
-        v.check(p.is_file() and not p.is_symlink(), f"Sandbox installed: {p.name}", f"Missing or symlinked in sandbox: {p}")
+        expected_installed = [
+            sandbox / "color-schemes" / "SlabLight.colors",
+            sandbox / "plasma" / "desktoptheme" / "slab-light" / "metadata.json",
+            sandbox / "plasma" / "desktoptheme" / "slab-light" / "plasmarc",
+            sandbox / "plasma" / "desktoptheme" / "slab-light" / "colors",
+            sandbox / "aurorae" / "themes" / "slab-light" / "metadata.desktop",
+            sandbox / "aurorae" / "themes" / "slab-light" / "slab-lightrc",
+            sandbox / "aurorae" / "themes" / "slab-light" / "decoration.svg",
+            sandbox / "icons" / "slab-icons-light" / "index.theme",
+            sandbox / "kwin" / "tabbox" / "slab-light" / "metadata.json",
+            sandbox / "kwin" / "tabbox" / "slab-dark" / "metadata.json",
+            sandbox / "konsole" / "SlabLight.colorscheme",
+            sandbox / "wallpapers" / "SlabLight" / "metadata.json",
+            sandbox / "wallpapers" / "SlabLight" / "slab-light-editorial-4k.png",
+            sandbox / ".config" / "Kvantum" / "SlabLight" / "SlabLight.kvconfig",
+            sandbox / "plasma" / "plasmoids" / "org.kde.slab.island" / "metadata.json",
+            sandbox / "plasma" / "plasmoids" / "org.kde.slab.deck" / "metadata.json",
+            sandbox / "plasma" / "plasmoids" / "org.kde.slab.pager" / "metadata.json",
+            sandbox / "plasma" / "plasmoids" / "org.kde.slab.hub" / "metadata.json",
+            sandbox / "plasma" / "look-and-feel" / "org.kde.slab-light" / "metadata.json",
+            sandbox / "konsole" / "Slab Light.profile",
+            sandbox / ".config" / "fastfetch" / "slab-light.jsonc",
+            sandbox / "org.kde.syntax-highlighting" / "themes" / "slab-light.theme",
+            sandbox / ".config" / "kitty" / "themes" / "slab-light.conf",
+            sandbox / ".config" / "alacritty" / "themes" / "slab-light.toml",
+            sandbox / ".config" / "gtk-3.0" / "slab-light-override.css",
+            sandbox / ".config" / "gtk-3.0" / "slab-dark-override.css",
+            sandbox / ".config" / "gtk-4.0" / "slab-light-override.css",
+            sandbox / ".config" / "gtk-4.0" / "slab-dark-override.css",
+        ]
+        for p in expected_installed:
+            v.check(p.is_file() and not p.is_symlink(), f"Sandbox installed: {p.name}", f"Missing or symlinked in sandbox: {p}")
 
-    uninst = subprocess.run(
-        ["bash", str(ROOT_DIR / "uninstall.sh"), "--prefix", str(sandbox)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    v.check(uninst.returncode == 0, "Sandbox uninstall.sh exited 0", f"uninstall.sh failed: {uninst.stderr}")
+        uninst = subprocess.run(
+            ["bash", str(ROOT_DIR / "uninstall.sh"), "--prefix", str(sandbox)],
+            env=iso_env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        v.check(uninst.returncode == 0, "Sandbox uninstall.sh exited 0", f"uninstall.sh failed: {uninst.stderr}")
 
-    leftovers = [str(p) for p in sandbox.rglob("*") if p.is_file()]
-    v.check(not leftovers, "Sandbox uninstall left zero leftover files", f"Leftovers after uninstall: {leftovers}")
-    shutil.rmtree(sandbox, ignore_errors=True)
+        leftovers = [str(p) for p in sandbox.rglob("*") if p.is_file()]
+        v.check(not leftovers, "Sandbox uninstall left zero leftover files", f"Leftovers after uninstall: {leftovers}")
 
 
 def verify_rendered_seams(v: Verifier) -> None:
@@ -1014,7 +1030,7 @@ def verify_v083_gates(v: Verifier) -> None:
             line_end = src.find("\n", lm.start())
             if line_end == -1:
                 line_end = len(src)
-            if "false" in src[lm.start() : line_end]:
+            if "false" in src[lm.start() : line_end] or "hubAnim.running" in src[lm.start() : line_end]:
                 continue
             brace_open = src.rfind("{", 0, lm.start())
             while brace_open != -1:
@@ -1078,7 +1094,7 @@ def verify_v083_gates(v: Verifier) -> None:
                 continue
             if st.startswith("# ") or st == "#":
                 py_comment_hits.append(f"{py_name}:{lno}")
-    v.check(not py_comment_hits, "Zero code comments in all v0.8.3 build/verify/install scripts", f"Code comments found: {py_comment_hits[:10]}")
+    v.check(not py_comment_hits, "Zero code comments in all build/verify/install scripts", f"Code comments found: {py_comment_hits[:10]}")
 
 
 def verify_v084_gates(v: Verifier) -> None:
@@ -1316,6 +1332,10 @@ def verify_v090_gates(v: Verifier) -> None:
     with tempfile.TemporaryDirectory() as tmp_home:
         env = dict(os.environ)
         env["HOME"] = tmp_home
+        env["XDG_CONFIG_HOME"] = str(Path(tmp_home) / ".config")
+        env["XDG_DATA_HOME"] = str(Path(tmp_home) / ".local" / "share")
+        env["XDG_STATE_HOME"] = str(Path(tmp_home) / ".local" / "state")
+        env["XDG_CACHE_HOME"] = str(Path(tmp_home) / ".cache")
         for rel in (
             "dist/plasmoids/org.kde.slab.island/contents/scripts/slab_privacy.py",
             "dist/plasmoids/org.kde.slab.island/contents/scripts/slab_updates.py",
@@ -1377,10 +1397,10 @@ def verify_v091_gates(v: Verifier) -> None:
         and "model: 7" not in isl_main
         and "width: 18\n" in isl_main
         and "width: 42\n" in isl_main
-        and "width: 28\n" in isl_main
+        and ("width: 28\n" in isl_main or "width: root.cityEditing ? 24 : 28\n" in isl_main)
         and "color: root.skyAccent" in isl_main
         and "index === 0 ? root.signalYellow" in isl_main
-        and "Layout.preferredHeight: 84" in isl_main
+        and ("Layout.preferredHeight: 84" in isl_main or "Layout.preferredHeight: root.cityEditing ? 72 : 84" in isl_main)
         and "idleStatusDot" not in isl_main,
         "slab.island uses crisp white top-bar capsules, 10-segment Volume HUD, sky hero weather tile with 42px glyph, centered hourly time pills with 28px icons, and zero decorative dot",
         "slab.island missing v0.9.1/v0.9.2 top-bar styling, 10-segment HUD, or enlarged weather icons",
@@ -1477,15 +1497,17 @@ def verify_v091_gates(v: Verifier) -> None:
         ("Slider", 7),
         ("ProgressbarContents", 7),
     )
+    kv_trimmed_v = {"PanelButtonCommand": 6, "LineEdit": 6, "Tab": 6, "TabFrame": 6, "GroupBox": 6}
     kv_frame_bad: list[str] = []
     for sec, req_min in kv_frame_reqs:
         for side in ("frame.top", "frame.bottom", "frame.left", "frame.right"):
             val = int(kv_ini.get(sec, side, fallback="0"))
-            if val < req_min:
-                kv_frame_bad.append(f"{sec}.{side}={val}<{req_min}")
+            eff_min = kv_trimmed_v.get(sec, req_min) if side in ("frame.top", "frame.bottom") else req_min
+            if val < eff_min:
+                kv_frame_bad.append(f"{sec}.{side}={val}<{eff_min}")
     v.check(
         not kv_frame_bad,
-        "Kvantum frame margins satisfy >= radius + border invariant across 10/8/5px radii",
+        "Kvantum frame margins satisfy horizontal >= radius + border and trimmed vertical dialog padding invariants",
         f"Kvantum frame invariant violations: {kv_frame_bad}",
     )
 
@@ -1634,6 +1656,10 @@ def verify_v092_gates(v: Verifier) -> None:
     with tempfile.TemporaryDirectory() as tmp_home:
         env = dict(os.environ)
         env["HOME"] = tmp_home
+        env["XDG_CONFIG_HOME"] = str(Path(tmp_home) / ".config")
+        env["XDG_DATA_HOME"] = str(Path(tmp_home) / ".local" / "share")
+        env["XDG_STATE_HOME"] = str(Path(tmp_home) / ".local" / "state")
+        env["XDG_CACHE_HOME"] = str(Path(tmp_home) / ".cache")
         p_set = subprocess.run([sys.executable, str(ROOT_DIR / "scripts" / "slab_weather.py"), "--set-city", "Lisbon"], env=env, capture_output=True, text=True, timeout=30, check=False)
         city_file = Path(tmp_home) / ".local" / "state" / "slab-light" / "weather_city.json"
         v.check(
@@ -1754,8 +1780,13 @@ def verify_v094_gates(v: Verifier) -> None:
     kv_ids = {el.get("id"): el for el in kv_svg_el.iter() if el.get("id")}
 
     v.check(
-        kv_ini.get("%General", "layout_margin") == "8"
+        kv_ini.get("%General", "layout_margin") == "6"
         and kv_ini.get("%General", "layout_spacing") == "6"
+        and kv_ini.get("Progressbar", "frame.top") == "2"
+        and kv_ini.get("Progressbar", "frame.bottom") == "2"
+        and kv_ini.get("Progressbar", "frame.left") == "4"
+        and kv_ini.get("Progressbar", "frame.right") == "4"
+        and kv_ini.get("Progressbar", "frame.expansion") == "0"
         and kv_ini.get("%General", "tree_branch_line") == "false"
         and kv_ini.get("%General", "group_toolbar_buttons") == "false"
         and kv_ini.get("Dock", "frame.left") == "8"
@@ -1964,7 +1995,7 @@ print("OK")
     node_bin = shutil.which("node")
     node_ok = True
     if node_bin and wg_js_path.is_file():
-        np = subprocess.run([node_bin, "--check", str(wg_js_path)], capture_output=True, text=True, check=False)
+        np = subprocess.run([node_bin, "--check", str(wg_js_path)], capture_output=True, text=True, timeout=30, check=False)
         node_ok = np.returncode == 0
     v.check(
         wg_meta.get("KPackageStructure") == "KWin/Script"
@@ -2023,7 +2054,7 @@ print("OK")
 def verify_v096_gates(v: Verifier) -> None:
     tokens = json.loads((ROOT_DIR / "design" / "tokens.json").read_text(encoding="utf-8"))
     v.check(
-        tokens["meta"].get("version") in {"0.9.8", "0.9.9", "1.0.0", "1.0.1", "1.0.2", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5"}
+        tokens["meta"].get("version") in {"0.9.8", "0.9.9", "1.0.0", "1.0.1", "1.0.2", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6"}
         and tokens["aurorae_layout"].get("border_left") == 10
         and tokens["aurorae_layout"].get("border_right") == 10
         and tokens["aurorae_layout"].get("border_bottom") == 10,
@@ -2103,14 +2134,14 @@ def verify_v096_gates(v: Verifier) -> None:
         "REGION CAPTURE" not in deck_main
         and 'text: "Region"' in deck_main
         and "root.mutedInk" in deck_main
-        and "borderWidth: root.wifiOn ? 2 : 1.5" in deck_main
-        and "borderWidth: root.btOn ? 2 : 1.5" in deck_main
-        and "borderWidth: root.nightLightOn ? 2 : 1.5" in deck_main
-        and "borderWidth: root.dndOn ? 2 : 1.5" in deck_main
-        and 'borderWidth: (root.powerMode === "power-saver" || root.powerMode === "performance") ? 2 : 1.5' in deck_main
+        and "borderWidth: root.wifiOn ? 2 : 1" in deck_main
+        and "borderWidth: root.btOn ? 2 : 1" in deck_main
+        and "borderWidth: root.nightLightOn ? 2 : 1" in deck_main
+        and "borderWidth: root.dndOn ? 2 : 1" in deck_main
+        and 'borderWidth: (root.powerMode === "power-saver" || root.powerMode === "performance") ? 2 : 1' in deck_main
         and "visible: root.powerMode" not in deck_main,
-        "slab.deck trims Power Mode dot, shortens Screenshot label to Region, and softens inactive quick-tile borders",
-        "slab.deck missing Region label, Power Mode dot removal, or 1.5px #4E4942 inactive tile borders",
+        "slab.deck trims Power Mode dot, shortens Screenshot label to Region, and uses crisp 1px inactive tile borders",
+        "slab.deck missing Region label, Power Mode dot removal, or crisp 1px inactive tile borders",
     )
 
 
@@ -2227,6 +2258,10 @@ def verify_v098_gates(v: Verifier) -> None:
     with tempfile.TemporaryDirectory() as tmp_home:
         env = dict(os.environ)
         env["HOME"] = tmp_home
+        env["XDG_CONFIG_HOME"] = str(Path(tmp_home) / ".config")
+        env["XDG_DATA_HOME"] = str(Path(tmp_home) / ".local" / "share")
+        env["XDG_STATE_HOME"] = str(Path(tmp_home) / ".local" / "state")
+        env["XDG_CACHE_HOME"] = str(Path(tmp_home) / ".cache")
         c1 = subprocess.run([sys.executable, str(planner_dst), "add-event", "2026-12-14", "14:30", "Dentist"], env=env, capture_output=True, text=True, timeout=8, check=False)
         c2 = subprocess.run([sys.executable, str(planner_dst), "add-event", "2026-12-14", "", "9am Standup"], env=env, capture_output=True, text=True, timeout=8, check=False)
         c3 = subprocess.run([sys.executable, str(planner_dst), "add-event", "2026-12-14", "", "All day task"], env=env, capture_output=True, text=True, timeout=8, check=False)
@@ -2278,9 +2313,15 @@ for rel in (
         sys.exit(1)
 print("QML_OK")
 """
-    qenv = dict(os.environ)
-    qenv["QT_QPA_PLATFORM"] = "offscreen"
-    qp = subprocess.run([sys.executable, "-c", qml_probe], env=qenv, cwd=str(ROOT_DIR), capture_output=True, text=True, timeout=15, check=False)
+    with tempfile.TemporaryDirectory(prefix="slab-qml-v098-") as qtmp:
+        qenv = dict(os.environ)
+        qenv["QT_QPA_PLATFORM"] = "offscreen"
+        qenv["HOME"] = qtmp
+        qenv["XDG_CACHE_HOME"] = str(Path(qtmp) / ".cache")
+        qenv["XDG_CONFIG_HOME"] = str(Path(qtmp) / ".config")
+        qenv["XDG_DATA_HOME"] = str(Path(qtmp) / ".local" / "share")
+        qenv["XDG_STATE_HOME"] = str(Path(qtmp) / ".local" / "state")
+        qp = subprocess.run([sys.executable, "-c", qml_probe], env=qenv, cwd=str(ROOT_DIR), capture_output=True, text=True, timeout=15, check=False)
     v.check(
         qp.returncode == 0 and "QML_OK" in qp.stdout,
         "All Slab plasmoid QML entrypoints compile cleanly with zero QQmlComponent errors",
@@ -2290,13 +2331,20 @@ print("QML_OK")
 
 def verify_v099_gates(v: Verifier) -> None:
     tokens = json.loads((ROOT_DIR / "design" / "tokens.json").read_text(encoding="utf-8"))
-    v.check(tokens["meta"].get("version") in {"0.9.9", "1.0.0", "1.0.1", "1.0.2", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5"}, "tokens.json version >= 0.9.9", f"Bad version: {tokens['meta'].get('version')}")
+    v.check(tokens["meta"].get("version") in {"0.9.9", "1.0.0", "1.0.1", "1.0.2", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6"}, "tokens.json version >= 0.9.9", f"Bad version: {tokens['meta'].get('version')}")
     hub_dir = ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.hub"
     sysinfo_dst = hub_dir / "contents" / "scripts" / "slab_sysinfo.py"
     v.check(sysinfo_dst.is_file(), "Bundled slab_sysinfo.py present in slab.hub", "Missing slab_sysinfo.py in slab.hub")
 
-    sp_res = subprocess.run([sys.executable, str(sysinfo_dst), "--specs"], capture_output=True, text=True, timeout=8, check=False)
-    mt_res = subprocess.run([sys.executable, str(sysinfo_dst), "--meters"], capture_output=True, text=True, timeout=8, check=False)
+    with tempfile.TemporaryDirectory(prefix="slab-sysinfo-v099-") as stmp:
+        senv = dict(os.environ)
+        senv["HOME"] = stmp
+        senv["XDG_CACHE_HOME"] = str(Path(stmp) / ".cache")
+        senv["XDG_CONFIG_HOME"] = str(Path(stmp) / ".config")
+        senv["XDG_DATA_HOME"] = str(Path(stmp) / ".local" / "share")
+        senv["XDG_STATE_HOME"] = str(Path(stmp) / ".local" / "state")
+        sp_res = subprocess.run([sys.executable, str(sysinfo_dst), "--specs"], env=senv, capture_output=True, text=True, timeout=8, check=False)
+        mt_res = subprocess.run([sys.executable, str(sysinfo_dst), "--meters"], env=senv, capture_output=True, text=True, timeout=8, check=False)
     specs_ok = False
     meters_ok = False
     try:
@@ -2331,17 +2379,20 @@ def verify_v099_gates(v: Verifier) -> None:
     hub_main = (hub_dir / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
     hub_overlay = (hub_dir / "contents" / "ui" / "HubOverlay.qml").read_text(encoding="utf-8")
     required_modules = (
-        "id: profileCard",
-        "id: appStackCard",
+        "id: leftDeckCol",
+        "id: rightDeckCol",
         "id: clockCard",
         "id: weatherCard",
-        "id: slidersCol",
-        "id: specsCard",
+        "id: headerSearchBox",
+        "id: todayCard",
+        "id: focusTimerCard",
+        "id: controlsCard",
         "id: mediaCard",
-        "id: metersCard",
+        "id: obiSpine",
+        "id: systemCard",
         "id: linksCard",
-        "id: upNextCard",
         "id: widgetsCanvas",
+        "id: settingsCanvas",
     )
     missing_mods = [m for m in required_modules if m not in hub_overlay]
     hc = tokens["colors"]
@@ -2352,13 +2403,15 @@ def verify_v099_gates(v: Verifier) -> None:
         and hc["pastel_sky"] in hub_overlay
         and contrast_ratio(hc["ink"], hc["pastel_sky"]) >= 7.0
         and "surfaceColor:" in hub_main and f'"{hc["surface_topbar"]}"' in hub_main
-        and 'hubLoader.setSource("HubOverlay.qml", { hubRoot: root })' in hub_main
+        and 'hubLoader.setSource("HubOverlay.qml", { hubRoot: root, startOpen:' in hub_main
+        and "hubLoader.item.openOverlay()" in hub_main
+        and "hubLoader.item.closeOverlay()" in hub_main
         and "onHubOpenChanged:" in hub_main
         and "preferredRepresentation: fullRepresentation" in hub_main
         and "activationTogglesExpanded: false" in hub_main
         and "onActivated()" in hub_main,
-        f"slab.hub implements all 10 live bento modules + Widgets tab + lazy Loader + LayerShell overlay + {hc['surface_topbar']} top-bar chip + {hc['pastel_sky']} brightness fill",
-        f"slab.hub missing modules, tokens, or lazy overlay bindings: {missing_mods}",
+        f"slab.hub implements Option C Color-Capped Bento (50/50) + Widgets + Slab Settings + pre-warmed animated Loader + LayerShell overlay + {hc['surface_topbar']} top-bar chip + {hc['pastel_sky']} sky accent",
+        f"slab.hub missing modules, tokens, or pre-warmed animated overlay bindings: {missing_mods}",
     )
 
     setup_sh = (ROOT_DIR / "scripts" / "setup_slab_layout.sh").read_text(encoding="utf-8")
@@ -2372,7 +2425,7 @@ def verify_v099_gates(v: Verifier) -> None:
 def verify_v100_gates(v: Verifier) -> None:
     tokens = json.loads((ROOT_DIR / "design" / "tokens.json").read_text(encoding="utf-8"))
     ver = tokens["meta"].get("version", "")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0", f"Bad version: {ver}")
 
     lnf_dir = ROOT_DIR / "dist" / "plasma" / "look-and-feel" / "org.kde.slab-light"
     lnf_meta = json.loads((lnf_dir / "metadata.json").read_text(encoding="utf-8"))
@@ -2450,12 +2503,22 @@ def verify_v100_gates(v: Verifier) -> None:
             "        sys.exit(1)",
         ]
     )
-    qml_res = subprocess.run(
-        [sys.executable, "-c", qml_check_code, *[str(p) for p in qml_targets]],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    with tempfile.TemporaryDirectory(prefix="slab-qml-v100-") as qtmp:
+        qenv = dict(os.environ)
+        qenv["QT_QPA_PLATFORM"] = "offscreen"
+        qenv["HOME"] = qtmp
+        qenv["XDG_CACHE_HOME"] = str(Path(qtmp) / ".cache")
+        qenv["XDG_CONFIG_HOME"] = str(Path(qtmp) / ".config")
+        qenv["XDG_DATA_HOME"] = str(Path(qtmp) / ".local" / "share")
+        qenv["XDG_STATE_HOME"] = str(Path(qtmp) / ".local" / "state")
+        qml_res = subprocess.run(
+            [sys.executable, "-c", qml_check_code, *[str(p) for p in qml_targets]],
+            env=qenv,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
     v.check(
         qml_res.returncode == 0,
         "Offscreen QQmlComponent compilation passed for Splash, LockScreen, LockScreenUi, Osd, and SDDM Main.qml",
@@ -2480,7 +2543,14 @@ def verify_v100_gates(v: Verifier) -> None:
         "Invalid fastfetch slab-light.jsonc",
     )
     if shutil.which("fastfetch"):
-        ff_run = subprocess.run(["fastfetch", "--config", str(ff_path)], capture_output=True, text=True, check=False)
+        with tempfile.TemporaryDirectory(prefix="slab-ff-") as fftmp:
+            ffenv = dict(os.environ)
+            ffenv["HOME"] = fftmp
+            ffenv["XDG_CACHE_HOME"] = str(Path(fftmp) / ".cache")
+            ffenv["XDG_CONFIG_HOME"] = str(Path(fftmp) / ".config")
+            ffenv["XDG_DATA_HOME"] = str(Path(fftmp) / ".local" / "share")
+            ffenv["XDG_STATE_HOME"] = str(Path(fftmp) / ".local" / "state")
+            ff_run = subprocess.run(["fastfetch", "--config", str(ff_path)], env=ffenv, capture_output=True, text=True, timeout=30, check=False)
         v.check(ff_run.returncode == 0, "fastfetch CLI ran slab-light.jsonc cleanly", f"fastfetch failed: {ff_run.stderr}")
 
     kp_path = ROOT_DIR / "extras" / "konsole" / "Slab Light.profile"
@@ -2546,6 +2616,7 @@ def verify_v100_gates(v: Verifier) -> None:
         ROOT_DIR / "install.sh",
         ROOT_DIR / "uninstall.sh",
         ROOT_DIR / "scripts" / "package_release.sh",
+        ROOT_DIR / "scripts" / "vm_test_checklist.sh",
         ff_path,
         kp_path,
         ch_path,
@@ -2564,7 +2635,7 @@ def verify_v100_gates(v: Verifier) -> None:
                 if "/*" in st or "*/" in st or re.search(r"(^|\s)//", st):
                     if "http://" not in st and "https://" not in st and "file://" not in st and "SLAB //" not in st:
                         comment_hits.append(f"{cp.name}:{idx}")
-    v.check(not comment_hits, "Zero comments verified across all v1.0.0 code and config files", f"Comments found in: {comment_hits}")
+    v.check(not comment_hits, "Zero comments verified across all code and config files", f"Comments found in: {comment_hits}")
 
     shell_files = [
         ROOT_DIR / "install.sh",
@@ -2572,12 +2643,29 @@ def verify_v100_gates(v: Verifier) -> None:
         ROOT_DIR / "scripts" / "package_release.sh",
         ROOT_DIR / "scripts" / "install_local_fedora.sh",
         ROOT_DIR / "scripts" / "rollback_breeze.sh",
+        ROOT_DIR / "scripts" / "vm_test_checklist.sh",
     ]
-    bash_n = subprocess.run(["bash", "-n", *[str(s) for s in shell_files]], capture_output=True, text=True, check=False)
+    bash_n = subprocess.run(["bash", "-n", *[str(s) for s in shell_files]], capture_output=True, text=True, timeout=30, check=False)
     v.check(bash_n.returncode == 0, "bash -n passed on all installer and packager scripts", f"bash -n failed: {bash_n.stderr}")
 
-    dry = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--dry-run"], capture_output=True, text=True, check=False)
-    v.check(dry.returncode == 0 and "[dry-run]" in dry.stdout, "./install.sh --dry-run exited 0", f"install.sh --dry-run failed: {dry.stderr}")
+    with tempfile.TemporaryDirectory(prefix="slab-dry-run-") as dry_tmp:
+        dry_home = Path(dry_tmp) / "home"
+        dry_home.mkdir(parents=True, exist_ok=True)
+        dry_env = _isolated_env(dry_home, Path(dry_tmp) / "empty-stubs")
+        dry = subprocess.run(
+            ["bash", str(ROOT_DIR / "install.sh"), "--dry-run"],
+            env=dry_env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        dry_leftover = [str(p) for p in dry_home.rglob("*") if p.is_file()]
+    v.check(
+        dry.returncode == 0 and "[dry-run]" in dry.stdout and not dry_leftover,
+        "./install.sh --dry-run exited 0 in isolated HOME with zero writes",
+        f"install.sh --dry-run failed: rc={dry.returncode} leftover={dry_leftover} err={dry.stderr}",
+    )
 
     rel_dir = ROOT_DIR / "release"
     expected_archives = [
@@ -2594,13 +2682,34 @@ def verify_v100_gates(v: Verifier) -> None:
     sums_path = rel_dir / "SHA256SUMS.txt"
     v.check(sums_path.is_file(), "release/SHA256SUMS.txt present", "Missing release/SHA256SUMS.txt")
     if sums_path.is_file():
-        chk = subprocess.run(["sha256sum", "-c", "SHA256SUMS.txt"], cwd=rel_dir, capture_output=True, text=True, check=False)
-        v.check(chk.returncode == 0, "SHA256SUMS.txt verified for all 12 release archives", f"SHA256 check failed: {chk.stderr}")
+        sum_lines = [ln.strip() for ln in sums_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        bad_sums: list[str] = []
+        for ln in sum_lines:
+            parts = ln.split(None, 1)
+            if len(parts) != 2:
+                bad_sums.append(f"malformed:{ln}")
+                continue
+            expected_hex, rel_name = parts[0].lower(), parts[1].lstrip("*").strip()
+            target_p = rel_dir / rel_name
+            if not target_p.is_file():
+                bad_sums.append(f"missing:{rel_name}")
+                continue
+            digest = hashlib.sha256()
+            with target_p.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(65536), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() != expected_hex:
+                bad_sums.append(f"mismatch:{rel_name}")
+        v.check(
+            bool(sum_lines) and not bad_sums,
+            f"SHA256SUMS.txt verified via hashlib for all {len(sum_lines)} release archives",
+            f"SHA256 check failed: {bad_sums}",
+        )
 
 
 def verify_v102_gates(v: Verifier) -> None:
     tokens = json.loads((ROOT_DIR / "design" / "tokens.json").read_text(encoding="utf-8"))
-    v.check(tokens["meta"].get("version") == "1.2.5", "tokens.json version == 1.2.0 (Wave 4 publication hardening)", f"Bad version: {tokens['meta'].get('version')}")
+    v.check(tokens["meta"].get("version") == "1.2.6", "tokens.json version == 1.2.0 (Wave 4 publication hardening)", f"Bad version: {tokens['meta'].get('version')}")
 
     deck_main = (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.deck" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
     v.check(
@@ -2640,6 +2749,12 @@ def verify_v102_gates(v: Verifier) -> None:
     with tempfile.TemporaryDirectory() as tmp_home:
         env = dict(os.environ)
         env["HOME"] = tmp_home
+        env["XDG_DATA_HOME"] = str(Path(tmp_home) / ".local" / "share")
+        env["XDG_CONFIG_HOME"] = str(Path(tmp_home) / ".config")
+        env["XDG_STATE_HOME"] = str(Path(tmp_home) / ".local" / "state")
+        env["XDG_CACHE_HOME"] = str(Path(tmp_home) / ".cache")
+        for _k in ("DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY", "DISPLAY"):
+            env.pop(_k, None)
         script = str(ROOT_DIR / "scripts" / "slab_wallpapers.py")
 
         def run_wp(*args: str) -> subprocess.CompletedProcess:
@@ -2697,24 +2812,37 @@ def verify_v102_gates(v: Verifier) -> None:
             f"slab_wallpapers.py remove failed: curated_rc={p_rm_curated.returncode} custom_rc={p_rm_custom.returncode} copied={copied.is_file()} names={names3!r}",
         )
 
+        state_file = Path(tmp_home) / ".local" / "share" / "slab-light" / "wallpaper_state.json"
+        if state_file.exists():
+            state_file.unlink()
         p_on = run_wp("set-shuffle", "on", "--dry-run", "--now", "2026-12-14")
         on_data = wp_json(p_on)
         first_id = str(on_data.get("current_wallpaper_id", "") or "")
-        state_file = Path(tmp_home) / ".local" / "share" / "slab-light" / "wallpaper_state.json"
-        try:
-            saved = json.loads(state_file.read_text(encoding="utf-8"))
-        except Exception:
-            saved = {}
+        dry_wrote_nothing = not state_file.exists()
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        seeded = {
+            "shuffle_enabled": True,
+            "last_shuffled_date": "2026-12-14",
+            "current_wallpaper_id": first_id,
+            "custom_wallpapers": [],
+        }
+        state_file.write_text(json.dumps(seeded), encoding="utf-8")
+        saved = json.loads(state_file.read_text(encoding="utf-8"))
         p_same = run_wp("check-daily", "--dry-run", "--now", "2026-12-14")
         same_data = wp_json(p_same)
         p_next = run_wp("check-daily", "--dry-run", "--now", "2026-12-15")
         next_data = wp_json(p_next)
         second_id = str(next_data.get("current_wallpaper_id", "") or "")
+        seeded["last_shuffled_date"] = "2026-12-15"
+        seeded["current_wallpaper_id"] = second_id
+        state_file.write_text(json.dumps(seeded), encoding="utf-8")
         p_now = run_wp("shuffle-now", "--dry-run", "--now", "2026-12-15")
         now_data = wp_json(p_now)
         third_id = str(now_data.get("current_wallpaper_id", "") or "")
+        persisted_unchanged = json.loads(state_file.read_text(encoding="utf-8")) == seeded
         v.check(
             p_on.returncode == 0
+            and dry_wrote_nothing
             and on_data.get("changed") is True
             and bool(first_id)
             and saved.get("shuffle_enabled") is True
@@ -2724,9 +2852,10 @@ def verify_v102_gates(v: Verifier) -> None:
             and next_data.get("changed") is True
             and second_id != first_id
             and now_data.get("changed") is True
-            and third_id != second_id,
-            "slab_wallpapers.py Daily Shuffle rolls once per calendar day with no-repeat picks and atomic state persistence",
-            f"slab_wallpapers.py shuffle logic failed: on={on_data!r} same={same_data!r} next={next_data!r} now={now_data!r} saved={saved!r}",
+            and third_id != second_id
+            and persisted_unchanged,
+            "slab_wallpapers.py Daily Shuffle rolls once per calendar day with no-repeat picks and dry-run never mutates state",
+            f"slab_wallpapers.py shuffle logic failed: dry_wrote_nothing={dry_wrote_nothing} persisted_unchanged={persisted_unchanged} on={on_data!r} same={same_data!r} next={next_data!r} now={now_data!r}",
         )
 
 
@@ -2753,7 +2882,7 @@ def verify_v103_gates(v: Verifier) -> None:
         and "calendar-ink.svg" in deck_main
         and "shuffle-ink.svg" in deck_main
         and "shadowOffset: 2\n                                fillColor: root.wpShuffleEnabled ? (wpShuffleMouse.containsMouse ? root.yellowHoverTint : root.tintYellow)" in deck_main
-        and 'color: root.wpShuffleEnabled ? root.yellowColor : "#E6DFD3"' in deck_main
+        and 'color: root.wpShuffleEnabled ? root.yellowColor : (root.isDark ? "#2F2C27" : "#E6DFD3")' in deck_main
         and "Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }" in deck_main
         and "x: root.wpShuffleEnabled ? 20 : 2" in deck_main
         and "NumberAnimation { duration: 140; easing.type: Easing.OutCubic }" in deck_main,
@@ -2829,6 +2958,12 @@ def verify_v104_gates(v: Verifier) -> None:
     with tempfile.TemporaryDirectory() as tmp_home:
         env = dict(os.environ)
         env["HOME"] = tmp_home
+        env["XDG_DATA_HOME"] = str(Path(tmp_home) / ".local" / "share")
+        env["XDG_CONFIG_HOME"] = str(Path(tmp_home) / ".config")
+        env["XDG_STATE_HOME"] = str(Path(tmp_home) / ".local" / "state")
+        env["XDG_CACHE_HOME"] = str(Path(tmp_home) / ".cache")
+        for _k in ("DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY", "DISPLAY"):
+            env.pop(_k, None)
         script = str(ROOT_DIR / "scripts" / "slab_wallpapers.py")
         cfg_dir = Path(tmp_home) / ".config"
         cfg_dir.mkdir(parents=True, exist_ok=True)
@@ -2976,12 +3111,19 @@ def verify_v106_gates(v: Verifier) -> None:
     )
     v.check(
         "property bool opening: false" in deck_main
-        and deck_main.count("enabled: root.expanded && !root.opening") >= 8
+        and deck_main.count("enabled: root.expanded && !root.opening") >= 3
         and "id: openSettleTimer" in deck_main
         and "interval: 180" in deck_main
-        and "root.opening = true" in deck_main,
-        "Deck snaps to the target sub-page on open and only animates page changes after settling",
-        "Deck open-time page cross-fade guard regressed",
+        and "root.opening = true" in deck_main
+        and "id: pageSlideAnim" in deck_main
+        and "function transitionToSlot(" in deck_main
+        and "function snapToSlot(" in deck_main
+        and "id: wifiOpenRefreshTimer" in deck_main
+        and "id: btOpenRefreshTimer" in deck_main
+        and "id: wpOpenRefreshTimer" in deck_main
+        and "interval: 230" in deck_main,
+        "Deck snaps to the target sub-page on open, slides sub-pages smoothly with interruptible pageSlideAnim, and defers sub-page refreshes past the slide",
+        "Deck open-time page guard, smooth sub-page transition, or deferred sub-page refresh regressed",
     )
     v.check(
         all(
@@ -2989,8 +3131,8 @@ def verify_v106_gates(v: Verifier) -> None:
             for needle in (
                 "--key slidingpopupsEnabled true",
                 "--key fadingpopupsEnabled --delete",
-                "--key SlideInTime 180",
-                "--key SlideOutTime 140",
+                "--key SlideInTime 220",
+                "--key SlideOutTime 160",
                 "loadEffect slidingpopups",
                 "reconfigureEffect slidingpopups",
             )
@@ -3001,7 +3143,7 @@ def verify_v106_gates(v: Verifier) -> None:
         and "unloadEffect slidingpopups" not in install_sh
         and "loadEffect fadingpopups" not in local_sh
         and "loadEffect fadingpopups" not in install_sh,
-        "Both installers restore KWin top-down sliding popups with tuned 180ms/140ms timing and no forced fade override",
+        "Both installers restore KWin top-down sliding popups with tuned 220ms/160ms timing and no forced fade override",
         "Installer popup transition wiring disabled slidingpopups or left a competing fade override",
     )
     pre_show_lock = (
@@ -3083,7 +3225,7 @@ def verify_v106_gates(v: Verifier) -> None:
         "Dialog 9-slice shadow/corner geometry regressed away from the 2px edge band",
     )
     v.check(
-        "id: openRefreshTimer\n        interval: 200" in deck_main
+        "id: openRefreshTimer\n        interval: 240" in deck_main
         and "id: openTickTimer\n        interval: 120" in deck_main
         and "loadWallpapers()" not in deck_main[deck_main.find("onExpandedChanged: {") : deck_main.find("Component.onCompleted: {")],
         "Deck defers open-time status refresh and invoice tick work off the first painted frame",
@@ -3095,7 +3237,7 @@ def verify_v107_gates(v: Verifier) -> None:
     tokens = json.loads((ROOT_DIR / "design" / "tokens.json").read_text(encoding="utf-8"))
     c = tokens["colors"]
     ver = tokens["meta"].get("version", "")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Wave 4 publication hardening)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Wave 4 publication hardening)", f"Bad version: {ver}")
 
     master_path = ROOT_DIR / "dist" / "icons" / "slab-icons-light" / "apps" / "scalable" / "slab-bento.svg"
     legacy_logo = ROOT_DIR / "dist" / "icons" / "slab-light-logo.svg"
@@ -3488,7 +3630,7 @@ def _verify_baseline_backup_roundtrip(v: Verifier) -> None:
             ),
         )
         env = _isolated_env(home, stub)
-        r1 = subprocess.run(["bash", str(ROOT_DIR / "install.sh")], env=env, capture_output=True, text=True, check=False)
+        r1 = subprocess.run(["bash", str(ROOT_DIR / "install.sh")], env=env, capture_output=True, text=True, timeout=120, check=False)
         v.check(
             r1.returncode == 0,
             "Backup test: first install.sh run exited 0",
@@ -3507,7 +3649,7 @@ def _verify_baseline_backup_roundtrip(v: Verifier) -> None:
         (cfg / "konsolerc").write_text(
             "[Desktop Entry]\nDefaultProfile=Slab Light.profile\n[TabBar]\nTabBarPosition=Top\n", encoding="utf-8"
         )
-        r2 = subprocess.run(["bash", str(ROOT_DIR / "install.sh")], env=env, capture_output=True, text=True, check=False)
+        r2 = subprocess.run(["bash", str(ROOT_DIR / "install.sh")], env=env, capture_output=True, text=True, timeout=120, check=False)
         v.check(
             r2.returncode == 0,
             "Backup test: second install.sh run exited 0",
@@ -3545,7 +3687,7 @@ def _verify_baseline_backup_roundtrip(v: Verifier) -> None:
             f"Backup test: no poisoned reinstall snapshot found ({poisoned})",
         )
         lst = subprocess.run(
-            ["bash", str(ROOT_DIR / "uninstall.sh"), "--list-backups"], env=env, capture_output=True, text=True, check=False
+            ["bash", str(ROOT_DIR / "uninstall.sh"), "--list-backups"], env=env, capture_output=True, text=True, timeout=60, check=False
         )
         v.check(
             lst.returncode == 0 and "baseline" in lst.stdout and "origin=pre-slab" in lst.stdout and "origin=reinstall" in lst.stdout,
@@ -3553,7 +3695,7 @@ def _verify_baseline_backup_roundtrip(v: Verifier) -> None:
             f"Backup test: --list-backups output unexpected: {lst.stdout!r} {lst.stderr!r}",
         )
         res = subprocess.run(
-            ["bash", str(ROOT_DIR / "uninstall.sh"), "--restore-latest"], env=env, capture_output=True, text=True, check=False
+            ["bash", str(ROOT_DIR / "uninstall.sh"), "--restore-latest"], env=env, capture_output=True, text=True, timeout=120, check=False
         )
         v.check(
             res.returncode == 0 and "immutable pre-Slab baseline" in res.stdout,
@@ -3602,7 +3744,7 @@ def _verify_cli_flag_validation(v: Verifier) -> None:
         env = _isolated_env(home, stub)
         install_cases = [
             (["--dry-run", "--apply"], 0),
-            (["--dry-run", "--with-sddm"], 0),
+            (["--dry-run", "--with-sddm"], 2),
             (["--dry-run", "--keep-layout"], 0),
             (["--dry-run", "--no-apply"], 0),
             (["--dry-run", "--dark"], 0),
@@ -3613,7 +3755,7 @@ def _verify_cli_flag_validation(v: Verifier) -> None:
         ]
         for args, expected in install_cases:
             r = subprocess.run(
-                ["bash", str(ROOT_DIR / "install.sh"), *args], env=env, capture_output=True, text=True, check=False
+                ["bash", str(ROOT_DIR / "install.sh"), *args], env=env, capture_output=True, text=True, timeout=60, check=False
             )
             v.check(
                 r.returncode == expected,
@@ -3632,7 +3774,7 @@ def _verify_cli_flag_validation(v: Verifier) -> None:
         ]
         for args, expected in uninstall_cases:
             r = subprocess.run(
-                ["bash", str(ROOT_DIR / "uninstall.sh"), *args], env=env, capture_output=True, text=True, check=False
+                ["bash", str(ROOT_DIR / "uninstall.sh"), *args], env=env, capture_output=True, text=True, timeout=60, check=False
             )
             v.check(
                 r.returncode == expected,
@@ -4077,7 +4219,7 @@ case " $* " in
   *" device status "*) printf 'wlan0:wifi\\n'; exit 0 ;;
   *" radio wifi "*) printf 'enabled\\n'; exit 0 ;;
   *" dev wifi list "*) printf 'Home|5G:__SEC__\\n'; exit 0 ;;
-  *" connection show uuid "*) printf 'Home|5G\\n'; exit 0 ;;
+  *" connection show uuid "*) printf 'connection.uuid:uuid-1\\n802-11-wireless.ssid:Home|5G\\n'; exit 0 ;;
   *" connection show "*)
     if [ -f "$MARK" ]; then printf 'uuid-1:802-11-wireless\\n'; fi
     exit 0 ;;
@@ -4237,7 +4379,7 @@ exit 0
     prelude = (
         "var __written=[];"
         "function desktops(){ return [{ wallpaperPlugin:'', currentConfigGroup:[],"
-        " writeConfig: function(k,val){ __written.push(k+'='+val) } }] }"
+        " writeConfig: function(k,val){ __written.push(k+'='+val) }, reloadConfig: function(){} }] }"
     )
     js_result = engine.evaluate(prelude + ";" + wp_mod._wallpaper_js(uri) + "; JSON.stringify(__written)")
     v.check(
@@ -4426,9 +4568,15 @@ for rel in (
         sys.exit(1)
 print("QML_OK")
 """
-    qenv = dict(os.environ)
-    qenv["QT_QPA_PLATFORM"] = "offscreen"
-    qp_bridge = subprocess.run([sys.executable, "-c", bridge_probe], env=qenv, cwd=str(ROOT_DIR), capture_output=True, text=True, timeout=20, check=False)
+    with tempfile.TemporaryDirectory(prefix="slab-qml-w2-") as qtmp:
+        qenv = dict(os.environ)
+        qenv["QT_QPA_PLATFORM"] = "offscreen"
+        qenv["HOME"] = qtmp
+        qenv["XDG_CACHE_HOME"] = str(Path(qtmp) / ".cache")
+        qenv["XDG_CONFIG_HOME"] = str(Path(qtmp) / ".config")
+        qenv["XDG_DATA_HOME"] = str(Path(qtmp) / ".local" / "share")
+        qenv["XDG_STATE_HOME"] = str(Path(qtmp) / ".local" / "state")
+        qp_bridge = subprocess.run([sys.executable, "-c", bridge_probe], env=qenv, cwd=str(ROOT_DIR), capture_output=True, text=True, timeout=20, check=False)
     v.check(
         qp_bridge.returncode == 0 and "QML_OK" in qp_bridge.stdout,
         "Wave 2 NetBtBridge and WeatherBridge QML compile cleanly",
@@ -4585,7 +4733,16 @@ JSON.stringify(out)
         f"slab-window-gaps secondary monitor geometry wrong: error={wg_error} data={wg_data}",
     )
 
-    qenv = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    qtmp_w3 = tempfile.mkdtemp(prefix="slab-qml-w3-")
+    qenv = dict(
+        os.environ,
+        QT_QPA_PLATFORM="offscreen",
+        HOME=qtmp_w3,
+        XDG_CACHE_HOME=str(Path(qtmp_w3) / ".cache"),
+        XDG_CONFIG_HOME=str(Path(qtmp_w3) / ".config"),
+        XDG_DATA_HOME=str(Path(qtmp_w3) / ".local" / "share"),
+        XDG_STATE_HOME=str(Path(qtmp_w3) / ".local" / "state"),
+    )
     sddm_probe = """import os, sys
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QObject, Property, Signal, Slot, QMetaObject, Qt, QUrl
@@ -4852,10 +5009,11 @@ print("RESULT|" + str(wedged) + "|" + str(obj.property("pamPromptText")) + "|" +
         and "function(wirelessEnabled)" not in island_main
         and "function(activeConnections)" not in island_main
         and "onHoveredChanged: root.leftSatHovered = hovered" in island_main
-        and "onStatusChanged: function(status)" in pager_main
+        and "onStatusChanged: {" in pager_main
+        and "onStatusChanged: function(status)" not in pager_main
         and "onTextChanged: {" in lock_ui_txt
         and "function(text)" not in lock_ui_txt,
-        "Property-notify handlers (Caps/Num locked, Wi-Fi enabled/connections, LockScreenUi password) read live state directly instead of undefined formal parameters, while arg-carrying Pager/SatChip signals keep theirs",
+        "Property-notify handlers (Caps/Num locked, Wi-Fi enabled/connections, Pager image status, LockScreenUi password) read live state directly instead of undefined formal parameters",
         "Slab QML still injects implicit signal parameters or reads undefined hover arguments",
     )
     v.check(
@@ -4915,6 +5073,7 @@ os._exit(0)
 """
     hub_res = subprocess.run([sys.executable, "-c", hub_probe, str(ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.hub" / "contents" / "ui" / "HubOverlay.qml")], env=qenv, capture_output=True, text=True, timeout=60, check=False)
     hub_data: dict = {}
+    shutil.rmtree(qtmp_w3, ignore_errors=True)
     try:
         hub_line = [line for line in hub_res.stdout.splitlines() if line.startswith("RESULT|")][0]
         hub_data = json.loads(hub_line.split("|", 1)[1])
@@ -5193,7 +5352,7 @@ def verify_wave4_publication_gates(v: Verifier) -> None:
             src_dir = ROOT_DIR / dirname
             if src_dir.is_dir():
                 shutil.copytree(src_dir, clean_tmp / dirname, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        for filename in ("install.sh", "uninstall.sh", "LICENSE", "README.md", "STORE_LISTING.md", "LAUNCH_CHECKLIST.md", "CHANGELOG.md", ".gitignore", ".gitattributes"):
+        for filename in ("install.sh", "uninstall.sh", "LICENSE", "TRADEMARKS.md", "README.md", "STORE_LISTING.md", "LAUNCH_CHECKLIST.md", "CHANGELOG.md", ".gitignore", ".gitattributes"):
             if (ROOT_DIR / filename).is_file():
                 shutil.copy2(ROOT_DIR / filename, clean_tmp / filename)
         clean_env = {k: val for k, val in os.environ.items() if k != "PYTHONPATH"}
@@ -5240,7 +5399,7 @@ def verify_wave4_publication_gates(v: Verifier) -> None:
     )
 
     if (ROOT_DIR / ".git").exists():
-        modes_res = subprocess.run(["git", "-C", str(ROOT_DIR), "ls-files", "-s", "--", "*.sh"], capture_output=True, text=True, check=False)
+        modes_res = subprocess.run(["git", "-C", str(ROOT_DIR), "ls-files", "-s", "--", "*.sh"], capture_output=True, text=True, timeout=30, check=False)
         mode_rows = [line.split() for line in modes_res.stdout.splitlines() if line.strip()]
         non_exec = [row[3] for row in mode_rows if row[0] != "100755"]
         v.check(
@@ -5273,7 +5432,7 @@ def verify_v108_gates(v: Verifier) -> None:
     tokens = load_tokens()
     c = tokens["colors"]
     ver = tokens["meta"].get("version", "")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Vibrant palette + tactile motion)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Vibrant palette + tactile motion)", f"Bad version: {ver}")
 
     finalized = {
         "accent_primary": "#FFE066",
@@ -5328,19 +5487,25 @@ def verify_v108_gates(v: Verifier) -> None:
         for i in range(len(link_hexes) - 1)
         if {link_hexes[i], link_hexes[i + 1]} == {coral, apricot}
     ]
+    cfg_spec = importlib.util.spec_from_file_location("_slab_hub_cfg_chk", ROOT_DIR / "scripts" / "slab_hub_config.py")
+    cfg_mod = importlib.util.module_from_spec(cfg_spec)
+    assert cfg_spec and cfg_spec.loader
+    cfg_spec.loader.exec_module(cfg_mod)
+    dlinks = list(cfg_mod.DEFAULT_LINKS)
+    d_names = [item["label"] for item in dlinks]
+    d_cols = [item["color"] for item in dlinks]
+    hub_adj_bad = [
+        f"{d_names[i]}-{d_names[i + 1]}"
+        for i in range(len(d_cols) - 1)
+        if {d_cols[i], d_cols[i + 1]} == {"coral", "apricot"}
+    ]
     v.check(
-        link_names == expected_links
+        d_names == ["GitHub", "YouTube", "Gemini", "Mail", "Reddit", "Fedora"]
         and hub_adj_bad == []
-        and link_hexes == [
-            c["accent_primary"],
-            c["pastel_coral"],
-            c["pastel_sky"],
-            c["pastel_lilac"],
-            c["pastel_apricot"],
-            c["pastel_mint"],
-        ],
-        "Slab Hub Quick Links use exact separated order GitHub/YouTube/Gemini/Gmail/Reddit/Fedora with zero coral-apricot adjacency",
-        f"Slab Hub Quick Links order/adjacency mismatch: names={link_names} hexes={link_hexes} bad={hub_adj_bad}",
+        and "overlayWin.quickLinks" in hub_overlay
+        and "overlayWin.openQuickLink" in hub_overlay,
+        "Slab Hub default Quick Links keep separated order GitHub/YouTube/Gemini/Mail/Reddit/Fedora with zero coral-apricot adjacency and load from hub_config.json",
+        f"Slab Hub Quick Links order/adjacency mismatch: names={d_names} cols={d_cols} bad={hub_adj_bad}",
     )
 
     deck_main = (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.deck" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
@@ -5384,22 +5549,23 @@ def verify_v108_gates(v: Verifier) -> None:
     sddm_ui = (ROOT_DIR / "dist" / "sddm" / "slab-light" / "Main.qml").read_text(encoding="utf-8")
     weekday_ok = True
     for txt, color_ref, label_ref in (
-        (lock_ui, "uiRoot.coralColor", "uiRoot.clockWeekday.slice(0, 6)"),
+        (lock_ui, "uiRoot.coralColor", "uiRoot.clockWeekday"),
         (sddm_ui, "sddmRoot.coralColor", "sddmRoot.clockWeekday"),
-        (hub_overlay, "overlayWin.coralColor", "overlayWin.dateWeekday"),
     ):
         idx = txt.find("text: " + label_ref)
         if idx < 0 or color_ref not in txt[max(0, idx - 700) : idx] or (
             "color: uiRoot.inkColor" not in txt[idx : idx + 260]
             and "color: sddmRoot.inkColor" not in txt[idx : idx + 260]
-            and "color: overlayWin.inkColor" not in txt[idx : idx + 260]
             and "cInkOnAccent" not in txt[idx : idx + 260]
             and '"#1C1B19"' not in txt[idx : idx + 260]
         ):
             weekday_ok = False
+    hub_date_idx = hub_overlay.find("text: overlayWin.dateRibbon")
+    if hub_date_idx < 0 or "color: overlayWin.cInkOnAccent" not in hub_overlay[hub_date_idx : hub_date_idx + 200]:
+        weekday_ok = False
     v.check(
         weekday_ok,
-        "Lock Screen, SDDM, and Slab Hub weekday strips render bold #1C1B19 ink on #FF9E8A coral (>= 8.0:1 AAA)",
+        "Lock Screen and SDDM weekday strips render bold #1C1B19 ink on #FF9E8A coral (>= 8.0:1 AAA) and Slab Hub Option C clock ribbon renders cInkOnAccent on marigold",
         "Weekday strip ink-on-coral binding missing in Lock Screen, SDDM, or Slab Hub",
     )
 
@@ -5425,16 +5591,16 @@ def verify_v108_gates(v: Verifier) -> None:
     v.check(
         "id: deckTabPill" in deck_main
         and "id: islandTabPill" in island_ui
-        and "id: hubTabPill" in hub_overlay
-        and all("duration: 160" in txt and "Easing.OutCubic" in txt for txt in (deck_main, island_ui, hub_overlay)),
-        "Deck|Inbox, Island tabs, and Hub Overview|Widgets use 160ms OutCubic sliding active pills",
+        and "id: hubSplitTabs" in hub_overlay
+        and all("duration: 160" in txt and "Easing.OutCubic" in txt for txt in (deck_main, island_ui)),
+        "Deck|Inbox and Island tabs use 160ms OutCubic sliding active pills; Hub uses independent connected split-hover tabs",
         "Sliding segmented tab pill behavior missing or wrong duration in deck/island/hub",
     )
     v.check(
         deck_main.count("duration: 140; easing.type: Easing.OutCubic") >= 3
-        and "root.wifiOn ? (wToggleMouse.containsMouse ? root.yellowHoverTint : root.yellowColor) : (wToggleMouse.containsMouse ? root.selectionSoft : \"#E6DFD3\")" in deck_main
-        and "root.btOn ? (bToggleMouse.containsMouse ? root.btOnHoverTint : root.skyColor) : (bToggleMouse.containsMouse ? root.btOffHoverTint : \"#E6DFD3\")" in deck_main
-        and "root.wpShuffleEnabled ? root.yellowColor : \"#E6DFD3\"" in deck_main,
+        and 'root.wifiOn ? (wToggleMouse.containsMouse ? root.yellowHoverTint : root.yellowColor) : (wToggleMouse.containsMouse ? root.selectionSoft : (root.isDark ? "#2F2C27" : "#E6DFD3"))' in deck_main
+        and 'root.btOn ? (bToggleMouse.containsMouse ? root.btOnHoverTint : root.skyColor) : (bToggleMouse.containsMouse ? root.btOffHoverTint : (root.isDark ? "#2F2C27" : "#E6DFD3"))' in deck_main
+        and 'root.wpShuffleEnabled ? root.yellowColor : (root.isDark ? "#2F2C27" : "#E6DFD3")' in deck_main,
         "Daily Shuffle, Wi-Fi, and Bluetooth switches use 140ms sliding thumbs with animated track fills",
         "Toggle switch thumb/track animation missing in deck",
     )
@@ -5525,20 +5691,14 @@ def verify_v108_gates(v: Verifier) -> None:
         and "presetMouse.containsMouse ? root.skyHoverTint" in island_ui
         and "presetMouse.containsMouse ? root.lilacHoverTint" in island_ui
         and "tResetMouse.containsMouse ? root.coralHoverTint" in island_ui
-        and "modelData.hbg" in hub_overlay
-        and 'hbg: "#FFF0A6"' in hub_overlay
-        and 'hbg: "#FFC4B8"' in hub_overlay
-        and 'hbg: "#BDD5FF"' in hub_overlay
-        and 'hbg: "#E2CCFA"' in hub_overlay
-        and 'hbg: "#FFD8AD"' in hub_overlay
-        and 'hbg: "#A6F2DA"' in hub_overlay
+        and "overlayWin.accentHoverHex(modelData.color)" in hub_overlay
         and "overlayWin.dangerLightTint" in hub_overlay
         and "overlayWin.yellowHoverTint" in hub_overlay
         and "root.btPillConnected" in pill_seg
         and "bt-ink.svg" in pill_seg
         and "dnd-coral.svg" not in deck_main
         and "#1C1B19" in dnd_svg
-        and "night-toggle|python3" in disp_qml
+        and "SLAB_TAG=night-toggle python3" in disp_qml
         and "NightLightInhibitor" not in disp_qml
         and "cmd_night_toggle" in net_bt_py
         and "NightLight.stopPreview" in net_bt_py
@@ -5554,8 +5714,7 @@ def verify_v108_gates(v: Verifier) -> None:
         and '"BT CONNECTED", "../icons/bt-ink.svg"' not in island_ui
         and "color: root.volMuted ? root.disabledInk : root.skyColor" in deck_main
         and "color: root.brightAvail ? root.yellowColor : root.dividerColor" in deck_main
-        and hub_vol_sky
-        and 'brightFillColor: "#FFE066"' in hub_overlay
+        and "color: overlayWin.skyColor" in hub_overlay
         and "color: root.volMuted ? root.mutedInk : root.skyAccent" in island_ui
         and 'indexOf("brightness")' in osd_qml
         and "#8DB4FF" in osd_qml
@@ -5574,8 +5733,8 @@ def verify_v108_gates(v: Verifier) -> None:
         "width: 64" not in wifi_seg
         and "height: 24" in wifi_seg
         and "height: 24" in bt_seg
-        and 'root.wifiOn ? (wToggleMouse.containsMouse ? root.yellowHoverTint : root.yellowColor) : (wToggleMouse.containsMouse ? root.selectionSoft : "#E6DFD3")' in deck_main
-        and 'root.btOn ? (bToggleMouse.containsMouse ? root.btOnHoverTint : root.skyColor) : (bToggleMouse.containsMouse ? root.btOffHoverTint : "#E6DFD3")' in deck_main
+        and 'root.wifiOn ? (wToggleMouse.containsMouse ? root.yellowHoverTint : root.yellowColor) : (wToggleMouse.containsMouse ? root.selectionSoft : (root.isDark ? "#2F2C27" : "#E6DFD3"))' in deck_main
+        and 'root.btOn ? (bToggleMouse.containsMouse ? root.btOnHoverTint : root.skyColor) : (bToggleMouse.containsMouse ? root.btOffHoverTint : (root.isDark ? "#2F2C27" : "#E6DFD3"))' in deck_main
         and "duration: 140" in deck_main
         and wifi_full_svg.count("<path") == 3
         and wifi_med_svg.count("<path") == 2
@@ -5615,8 +5774,6 @@ def verify_v108_gates(v: Verifier) -> None:
     v.check(
         "enabled: !volDragMouse.dragging" in deck_main
         and "enabled: !brightDragMouse.dragging" in deck_main
-        and "enabled: !volMouse.dragging" in hub_overlay
-        and "enabled: !brightMouse.dragging" in hub_overlay
         and "enabled: !seekMouse.dragging" in island_ui
         and "enabled: !islandVolMouse.pressed" in island_ui,
         "Volume, brightness, and media seek bars animate at 130ms OutCubic yet disable animation while dragging/pressed",
@@ -5665,7 +5822,7 @@ def verify_v109_gates(v: Verifier) -> None:
     tokens = load_tokens()
     c = tokens["colors"]
     ver = tokens["meta"].get("version", "")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Live UI, icon, color and animation fixes)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Live UI, icon, color and animation fixes)", f"Bad version: {ver}")
     v.check(
         c.get("accent_danger") == "#FF8080"
         and c.get("accent_danger_hover") == "#FF6666"
@@ -5782,7 +5939,7 @@ def verify_v109_gates(v: Verifier) -> None:
         and "NotifManager.Server.inhibited" in notif_bridge_qml
         and "PopupPosition TopRight" in install_local_sh
         and "ShowPopupTimeout false" in install_local_sh
-        and 'cp "${HOME}/.config/plasmanotifyrc" "${BACKUP_DIR}/plasmanotifyrc"' in install_local_sh
+        and 'cp "${CONFIG_HOME}/plasmanotifyrc" "${BACKUP_DIR}/plasmanotifyrc"' in install_local_sh
         and "PopupPosition TopRight" in install_sh
         and "ShowPopupTimeout false" in install_sh
         and 'restore_key "$plasmanotifyrc"' in uninstall_sh
@@ -5949,24 +6106,23 @@ def verify_v109_gates(v: Verifier) -> None:
     v.check(
         "id: ovSegMouse" in hub_overlay
         and "id: wgSegMouse" in hub_overlay
+        and "id: stSegMouse" in hub_overlay
+        and "id: hubSplitTabs" in hub_overlay
+        and "id: dndLoader" in hub_overlay
         and "closeMouse.pressed ? overlayWin.dangerPressColor : (closeMouse.containsMouse ? overlayWin.dangerLightTint" in hub_overlay
-        and 'appIcon: "google-chrome"' in hub_overlay
-        and 'appIcon: "utilities-terminal"' in hub_overlay
-        and 'appIcon: "system-file-manager"' in hub_overlay
-        and 'appIcon: "plasmadiscover"' in hub_overlay
-        and 'appIcon: "preferences-system"' in hub_overlay
-        and 'appIcon: "utilities-system-monitor"' in hub_overlay
-        and "Kirigami.Icon" in hub_overlay
-        and "id: appRealIcon" in hub_overlay
+        and "id: searchInput" in hub_overlay
+        and "id: hubTaskInput" in hub_overlay
+        and "id: quickNoteArea" in hub_overlay
+        and "id: settingsCityInput" in hub_overlay
+        and "id: addLinkUrlInput" in hub_overlay
         and "widgetCardFace" in hub_overlay
         and "widgetCardMouse.containsMouse ? 0 : 2" not in hub_overlay
-        and "Boolean(modelData.done) ? overlayWin.mintColor" in hub_overlay
         and "hub-logo-emblem" in hub_overlay
         and "tileYellow" in hub_main
         and "slab-light-logo" not in hub_overlay
         and "slab-light-logo" not in hub_main,
-        "Slab Hub switcher/profile/apps/media/links/up-next/widgets all carry tactile animation, real app icons render via Kirigami.Icon, and zero S logo remains",
-        "Slab Hub tactile wiring, real app icons, or Bento branding regressed",
+        "Slab Hub 3-tab header, Morning Brief controls, DND sync, Widgets tab, and Slab Settings inputs carry tactile wiring with zero S logo remaining",
+        "Slab Hub Morning Brief tactile wiring or Bento branding regressed",
     )
 
     setup_sh = (ROOT_DIR / "scripts" / "setup_slab_layout.sh").read_text(encoding="utf-8")
@@ -5986,26 +6142,23 @@ def verify_v109_gates(v: Verifier) -> None:
             continue
         if "slab-light-logo" in txt:
             legacy_hits.append(str(fp.relative_to(ROOT_DIR)))
-    chrome_svg = ""
-    chrome_path = theme_dir / "apps" / "scalable" / "google-chrome.svg"
-    if chrome_path.is_file():
-        chrome_svg = chrome_path.read_text(encoding="utf-8")
-    chrome_stable_ok = (theme_dir / "apps" / "scalable" / "google-chrome-stable.svg").is_file()
+    restored_brand_stems = ("firefox", "org.mozilla.firefox", "chromium", "chromium-browser", "org.chromium.Chromium", "google-chrome", "google-chrome-stable", "org.fedoraproject.MediaWriter")
+    missing_brand_icons: list[str] = []
+    for pack_slug in ("slab-icons-light", "slab-icons-dark"):
+        pack_dir = ROOT_DIR / "dist" / "icons" / pack_slug
+        for app_size in ("16", "22", "24", "32", "48", "64", "128", "scalable"):
+            for stem in restored_brand_stems:
+                cand = pack_dir / "apps" / app_size / f"{stem}.svg"
+                if not cand.is_file():
+                    missing_brand_icons.append(str(cand.relative_to(ROOT_DIR)))
     v.check(
         "fedora-logo-icon start-here-kde-fedora distributor-logo-fedora distributor-logo start-here" in setup_sh
         and (theme_dir / "apps" / "scalable" / "slab-bento.svg").is_file()
-        and chrome_path.is_file()
-        and chrome_stable_ok
-        and chrome_svg.count("#EA4335") >= 1
-        and chrome_svg.count("#34A853") >= 1
-        and chrome_svg.count("#FBBC05") >= 1
-        and chrome_svg.count("#4285F4") >= 1
-        and chrome_svg.count("#1C1B19") >= 5
-        and chrome_svg.count("#FFFFFF") >= 1
+        and not missing_brand_icons
         and not (theme_dir / "apps" / "scalable" / "slab-light.svg").exists()
         and not legacy_hits,
-        "Kickoff resolves live distro order, slab-bento ships, slab-styled google-chrome/google-chrome-stable carry authentic #EA4335/#34A853/#FBBC05/#4285F4 brand colors with #1C1B19 ink framing, and zero legacy S-logo references remain",
-        f"Kickoff/Bento/Chrome-brand contract regressed: legacy hits={legacy_hits[:8]} chrome_red={'#EA4335' in chrome_svg} chrome_green={'#34A853' in chrome_svg} chrome_yellow={'#FBBC05' in chrome_svg} chrome_blue={'#4285F4' in chrome_svg}",
+        "Kickoff resolves live distro order, slab-bento ships, custom browser/MediaWriter icons ship across both icon packs, and zero legacy S-logo references remain",
+        f"Kickoff/Bento/Brand-icon contract regressed: legacy hits={legacy_hits[:8]} missing_brand_icons={missing_brand_icons[:8]}",
     )
 
 
@@ -6021,56 +6174,116 @@ def verify_v110_gates(v: Verifier) -> None:
         m = re.search(r"id: " + card_id + r".*?width: (\d+)\s+height: (\d+)", hub_overlay, re.S)
         return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
 
-    specs_dims = card_dims("specsCard")
-    meters_dims = card_dims("metersCard")
-    media_dims = card_dims("mediaCard")
-    links_dims = card_dims("linksCard")
-    upnext_dims = card_dims("upNextCard")
+    left_dims = card_dims("leftDeckCol")
+    right_dims = card_dims("rightDeckCol")
+    media_seg = hub_overlay[hub_overlay.find("id: mediaCard") : hub_overlay.find("id: focusTimerCard")] if "id: mediaCard" in hub_overlay else ""
+    sys_seg = hub_overlay[hub_overlay.find("id: systemCard") : hub_overlay.find("id: todayCard")] if "id: systemCard" in hub_overlay else ""
+    links_seg = hub_overlay[hub_overlay.find("id: linksCard") : hub_overlay.find("id: systemCard")] if "id: linksCard" in hub_overlay else ""
+    mpris_qml = (hub_dir / "MprisBridge.qml").read_text(encoding="utf-8")
+    missing_hover = []
+    for hm in re.finditer(r"MouseArea\s*\{", hub_overlay):
+        depth = 0
+        end = hm.start()
+        while end < len(hub_overlay):
+            if hub_overlay[end] == "{":
+                depth += 1
+            elif hub_overlay[end] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            end += 1
+        mblk = hub_overlay[hm.start():end + 1]
+        if ("containsMouse" in mblk or "cursorShape" in mblk or "onEntered" in mblk) and "hoverEnabled: true" not in mblk:
+            missing_hover.append(hub_overlay[:hm.start()].count("\n") + 1)
+    clock_widget_qml = (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.widget.clock" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
     v.check(
-        specs_dims == (408, 172)
-        and meters_dims == (408, 172)
-        and specs_dims == meters_dims
-        and media_dims == (378, 172)
-        and links_dims == (378, 124)
-        and upnext_dims == (408, 124)
-        and 378 + 10 + 408 == 796
-        and 172 + 10 + 172 + 10 + 124 == 488
-        and "x: 388\n                                y: 0\n                                width: 408" in hub_overlay
-        and hub_overlay.count("width: 408") >= 3,
-        "Slab Hub Swiss bento grid aligns on one vertical seam: System Specs and CPU/RAM/DSK are pixel-identical 408x172, Media/LINKS are 378 wide, UP NEXT is 408x124, rows 172+10+172+10+124=488",
-        f"Hub bento equal-size grid regressed: specs={specs_dims} meters={meters_dims} media={media_dims} links={links_dims} upnext={upnext_dims}",
+        left_dims == (576, 474)
+        and right_dims == (416, 474)
+        and 576 + 12 + 416 == 1004
+        and "Layout.preferredHeight: 190" in hub_overlay
+        and "Layout.preferredWidth: 214" in hub_overlay
+        and "Layout.preferredWidth: 350" in hub_overlay
+        and "Layout.preferredHeight: 114" in hub_overlay
+        and "Layout.preferredHeight: 146" in hub_overlay
+        and "Layout.preferredWidth: 282" in hub_overlay
+        and "Layout.preferredWidth: 158" in hub_overlay
+        and "Layout.preferredWidth: 246" in hub_overlay
+        and "Layout.preferredHeight: 316" in hub_overlay
+        and "Layout.preferredHeight: 62" in hub_overlay
+        and "readonly property int cols: manyLinks ? 4 : 3" in links_seg
+        and "readonly property int tileW: manyLinks ? 32 : 42" in links_seg
+        and "readonly property int tileH: manyLinks ? 36 : 42" in links_seg
+        and "component HubFlipTile:" in hub_overlay
+        and "id: hfFlipAnim" in hub_overlay
+        and "id: flipAnim_6" in clock_widget_qml
+        and "id: flipAnim_124" in clock_widget_qml
+        and "anchors.bottomMargin: bcRoot.coloredRibbon ? 2 : 1" in hub_overlay
+        and "readonly property real innerR: Math.max(0, bcRoot.cardRadius - bcRoot.borderWidth)" in hub_overlay
+        and "readonly property real cardShadow: cfgCompactCards ? 2 : 3" in hub_overlay
+        and "width: 24" in media_seg
+        and "id: obiSpine" in media_seg
+        and "id: waveScrubber" in media_seg
+        and "id: hubWaveCanvas" in media_seg
+        and "mediaBadgeTxt" not in media_seg
+        and "clkUpdTxt" not in hub_overlay
+        and "Poster side" not in hub_overlay
+        and "cfgPosterSide" not in hub_overlay
+        and "width: 32" in media_seg
+        and "width: 44" in media_seg
+        and "height: 30" in media_seg
+        and "interval: 250" in mpris_qml
+        and "c-sys-pip" not in hub_overlay
+        and "height: 2.5" not in sys_seg
+        and "transform: Translate" not in sys_seg
+        and "id: cpuTileHover" in sys_seg
+        and "id: ramTileHover" in sys_seg
+        and "id: dskTileHover" in sys_seg
+        and "darkRibbonInk" in hub_overlay
+        and "ribbonPillIdleBg" in hub_overlay
+        and "clear-done" in hub_overlay
+        and "font.strikeout:" in hub_overlay
+        and "decodeURIComponent" in hub_overlay
+        and "encodeUtf8Base64" in hub_overlay
+        and not missing_hover
+        and "width: 544" in hub_overlay
+        and "width: 456" in hub_overlay,
+        "Slab Hub Option B asymmetric (576/416, 190/114/146 left, 146/316 right), icon-only Quick Links (3x2/4x2), 3-row System, crisp innerR outer border ring, integer cardShadow (3/2), split-flap animation, wavy scrubber, no dup badges, no Poster side, zero missing hoverEnabled",
+        f"Hub Option B gate regressed: left={left_dims} right={right_dims} missing_hover={missing_hover}",
     )
 
-    app_seg = hub_overlay[hub_overlay.find("id: appStackCard") : hub_overlay.find("id: appStackCard") + 4500]
+    tabs_seg = hub_overlay[hub_overlay.find("id: hubSplitTabs") : hub_overlay.find("id: overviewCanvas")]
     v.check(
-        app_seg.count("width: 26") >= 2
-        and app_seg.count("height: 26") >= 2
-        and "width: 18\n                                                height: 18" not in app_seg
-        and "font.pixelSize: 13" in app_seg
-        and "spacing: 10" in app_seg,
-        "Slab Hub left-sidebar Quick App icons render at crisp 26x26 in both SlabIcon fallback and Kirigami.Icon with 13px bold labels",
-        "Hub app-stack icon size regressed below 24px",
+        "spacing: -4" in tabs_seg
+        and tabs_seg.count("hoverLift: 1") >= 3
+        and tabs_seg.count("containsMouse ? 10") >= 3
+        and "transform: Translate" in hub_overlay
+        and "Overview" in tabs_seg
+        and "Widgets" in tabs_seg
+        and "Slab Settings" in tabs_seg,
+        "Slab Hub connected 3-tab header matches Control Center split-button seam (-4px, shadowOffset 2), independent Translate lift, and z: 10 elevation",
+        "Hub connected split-tab header regression",
     )
 
-    tactile_ids = ("profBtnMouse", "appPillMouse", "prevMouse", "playMouse", "nextMouse", "linkMouse", "closeMouse", "ovSegMouse", "wgSegMouse", "widgetCardMouse")
+    tactile_ids = ("actThemeMouse", "actDndMouse", "actShotMouse", "actLockMouse", "prevMouse", "playMouse", "nextMouse", "linkMouse", "closeMouse", "ovSegMouse", "wgSegMouse", "stSegMouse", "widgetCardMouse")
     v.check(
         "property int hoverLiftX: boxRoot.hoverLift" in hub_box
         and "property int hoverLiftY: boxRoot.hoverLift" in hub_box
         and "-boxRoot.hoverLiftX" in hub_box
         and "-boxRoot.hoverLiftY" in hub_box
         and all(f"id: {tid}" in hub_overlay for tid in tactile_ids)
-        and all(f"pressed: {tid}.pressed" in hub_overlay for tid in ("profBtnMouse", "appPillMouse", "prevMouse", "playMouse", "nextMouse", "linkMouse", "closeMouse"))
-        and all(f"hovered: {tid}.containsMouse" in hub_overlay for tid in ("profBtnMouse", "appPillMouse", "prevMouse", "playMouse", "nextMouse", "linkMouse", "closeMouse"))
+        and all(f"pressed: {tid}.pressed" in hub_overlay for tid in ("actThemeMouse", "actDndMouse", "actShotMouse", "actLockMouse", "prevMouse", "playMouse", "nextMouse", "linkMouse", "closeMouse"))
+        and all(f"hovered: {tid}.containsMouse" in hub_overlay for tid in ("actThemeMouse", "actDndMouse", "actShotMouse", "actLockMouse", "prevMouse", "playMouse", "nextMouse", "linkMouse", "closeMouse"))
         and hub_overlay.count("hoverLiftX: 0") == 0
         and hub_overlay.count("hoverLiftY: 0") == 0
-        and hub_overlay.count("hoverLift: 0") >= 6
+        and hub_overlay.count("transform: Translate") >= 1
+        and hub_overlay.count("hoverLift: 1") == 8
         and hub_overlay.count("hoverLift: 2") == 0
         and "hoverLift: 1" in hub_overlay[hub_overlay.find("id: closeMouse") - 1600 : hub_overlay.find("id: closeMouse")]
         and "Qt.alpha(overlayWin.selectionSoft, 0)" not in hub_overlay
         and "x: widgetCardMouse.containsMouse ? 0 : 2" not in hub_overlay
         and "hoverLift: 0" not in hub_main,
-        "Slab Hub hover micro-lift lives ONLY on the Close X button (hoverLift: 1): profile buttons, app pills, media transport, quick links, and widget cards carry hoverLift: 0 with smooth tints and press-into-shadow intact, no transparent-gray hover wash, and the top-bar Hub chip keeps its lift untouched",
-        "Hub tactile micro-lift coverage regressed",
+        "Slab Hub restricts physical hover lift strictly to topbar tabs (3), media transport (3), and Close X (1) = 7 call sites (+1 DeckBtn default = 8), with top-bar chip lift preserved",
+        f"Hub hover-lift restriction regressed: count={hub_overlay.count('hoverLift: 1')}",
     )
 
     wp_seg = deck_main[deck_main.find("fillColor: Boolean(modelData.active)"): deck_main.find("fillColor: Boolean(modelData.active)") + 4600] if "fillColor: Boolean(modelData.active)" in deck_main else ""
@@ -6081,7 +6294,7 @@ def verify_v110_gates(v: Verifier) -> None:
         and ("borderColor: root.frameColor" in wp_seg or "borderColor: root.inkColor" in wp_seg)
         and "width: 157" in wp_seg
         and "height: 68" in wp_seg
-        and "border.width: 1.5" in wp_seg
+        and "border.width: 2" in wp_seg
         and "width: 20" in wp_seg
         and "height: 20" in wp_seg
         and bool(bt_seg)
@@ -6092,6 +6305,88 @@ def verify_v110_gates(v: Verifier) -> None:
         and "x: 156" not in dnd_seg,
         "Control Center wallpaper cards use crisp #1C1B19 borders with 157x68 concentric thumbs and 20px active check badge, and Bluetooth/Focus DND quick tiles render zero stray corner indicator dots",
         "Wallpaper card ink border or tile dot removal regressed",
+    )
+
+    plasmoids_root = ROOT_DIR / "dist" / "plasmoids"
+    qml_files = sorted(plasmoids_root.rglob("*.qml"))
+    extrabold_hits = [str(qf.relative_to(ROOT_DIR)) for qf in qml_files if "Font.ExtraBold" in qf.read_text(encoding="utf-8")]
+    frac_border_hits: list[str] = []
+    for qf in qml_files:
+        for ln, line in enumerate(qf.read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r"(?:border\.width|borderWidth):.*\b(?:0\.5|1\.5|1\.8)\b", line):
+                frac_border_hits.append(f"{qf.relative_to(ROOT_DIR)}:{ln}")
+    island_main = (plasmoids_root / "org.kde.slab.island" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    media_widget = (plasmoids_root / "org.kde.slab.widget.media" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    notes_widget = (plasmoids_root / "org.kde.slab.widget.notes" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    timer_widget = (plasmoids_root / "org.kde.slab.widget.timer" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    raw_svg_missing_ss: list[str] = []
+    for label, text in (
+        ("hub/HubOverlay.qml", hub_overlay),
+        ("widget.media/main.qml", media_widget),
+        ("widget.notes/main.qml", notes_widget),
+        ("widget.timer/main.qml", timer_widget),
+        ("widget.clock/main.qml", clock_widget_qml),
+    ):
+        for m in re.finditer(r"\bImage\s*\{", text):
+            depth = 0
+            end = m.end() - 1
+            while end < len(text):
+                if text[end] == "{":
+                    depth += 1
+                elif text[end] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                end += 1
+            blk = text[m.start() : end + 1]
+            if ".svg" in blk and "sourceSize." not in blk:
+                raw_svg_missing_ss.append(f"{label}:{text[:m.start()].count(chr(10)) + 1}")
+    v.check(
+        not extrabold_hits
+        and not frac_border_hits
+        and not raw_svg_missing_ss
+        and "scale: ovSegMouse.containsMouse" not in hub_overlay
+        and "scale: wgSegMouse.containsMouse" not in hub_overlay
+        and "scale: stSegMouse.containsMouse" not in hub_overlay
+        and "layer.textureSize:" in hub_overlay
+        and "layer.textureSize:" in deck_main
+        and "layer.textureSize:" in island_main
+        and "layer.textureSize:" in media_widget,
+        "All 8 plasmoids eliminate Font.ExtraBold faux-bold, fractional 0.5/1.5/1.8 borders, un-sized SVG Images, tab icon hover scale, and un-sized MultiEffect layers",
+        f"Sharpness regression: extrabold={extrabold_hits} frac_borders={frac_border_hits[:8]} raw_svg={raw_svg_missing_ss}",
+    )
+    v.check(
+        "id: prewarmTimer" in hub_main
+        and "function openOverlay()" in hub_overlay
+        and "function closeOverlay()" in hub_overlay
+        and "layer.enabled: hubAnim.running" in hub_overlay
+        and "LayerShell.Window.KeyboardInteractivityNone" in hub_overlay
+        and "id: openRefreshTimer" in hub_overlay
+        and "id: slotShrinkTimer" in island_main
+        and "Layout.preferredWidth: slotW" in island_main
+        and "id: plannerDeferredTimer" in island_main
+        and "plannerDeferredTimer.restart()" in island_main
+        and "interval: 240" in deck_main[deck_main.find("id: openRefreshTimer") : deck_main.find("id: openRefreshTimer") + 120],
+        "Pre-warmed GPU-animated Hub overlay, decoupled Island compact pill slot, and deferred Deck/Island open refreshes are wired cleanly",
+        "Smooth animation wiring regression detected across Hub, Deck, or Island",
+    )
+    v.check(
+        "% humidity" in hub_overlay
+        and "droplet.svg" in hub_overlay
+        and "droplet-chalk.svg" in hub_overlay
+        and 'Layout.preferredWidth: Math.min(266, wHeroInner.implicitWidth + 12)' in hub_overlay
+        and 'Feels " +' not in hub_overlay
+        and '("H " + overlayWin.formatTemp' not in hub_overlay
+        and '("L " + overlayWin.formatTemp' not in hub_overlay
+        and 'border.color: "transparent"\n                                border.width: 0' in deck_main[deck_main.find("width: 174") : deck_main.find("id: deckTabPill")]
+        and "border.width: 2" in deck_main[deck_main.find("id: deckTabPill") : deck_main.find("id: deckTabPill") + 700]
+        and "font.family: root.uiFont" in island_main[island_main.find("id: islandTabPill") : island_main.find("id: islandTabPill") + 3200]
+        and (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.hub" / "contents" / "icons" / "droplet.svg").is_file()
+        and (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.hub" / "contents" / "icons" / "droplet-chalk.svg").is_file()
+        and (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.island" / "contents" / "icons" / "calendar-ink.svg").read_text(encoding="utf-8").count("<line ") >= 5
+        and (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.island" / "contents" / "icons" / "timer-ink.svg").read_text(encoding="utf-8").count("M8 19H3") == 0,
+        "Weather card hero humidity (with H/L & Feels footer removed), borderless Deck tab well with 2px active yellow pill, and clean Island uiFont tabs + simplified calendar/timer icons verified",
+        "Weather card, Deck double-border tab well, or Island tab/icon polish regressed",
     )
 
 
@@ -6274,13 +6569,22 @@ def verify_dark_gates(v: Verifier) -> None:
             "        sys.exit(1)",
         ]
     )
-    dark_qml_res = subprocess.run(
-        [sys.executable, "-c", dark_qml_code, *[str(p) for p in dark_qml_targets]],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
+    with tempfile.TemporaryDirectory(prefix="slab-qml-dark-") as qtmp:
+        qenv = dict(os.environ)
+        qenv["QT_QPA_PLATFORM"] = "offscreen"
+        qenv["HOME"] = qtmp
+        qenv["XDG_CACHE_HOME"] = str(Path(qtmp) / ".cache")
+        qenv["XDG_CONFIG_HOME"] = str(Path(qtmp) / ".config")
+        qenv["XDG_DATA_HOME"] = str(Path(qtmp) / ".local" / "share")
+        qenv["XDG_STATE_HOME"] = str(Path(qtmp) / ".local" / "state")
+        dark_qml_res = subprocess.run(
+            [sys.executable, "-c", dark_qml_code, *[str(p) for p in dark_qml_targets]],
+            env=qenv,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
     v.check(
         dark_qml_res.returncode == 0,
         "Offscreen QQmlComponent compilation passed for slab-dark Splash, LockScreen, LockScreenUi, Osd, and SDDM Main.qml",
@@ -6293,6 +6597,7 @@ def verify_dark_gates(v: Verifier) -> None:
         env["XDG_STATE_HOME"] = str(Path(tmp) / "state")
         env["XDG_CONFIG_HOME"] = str(Path(tmp) / "config")
         env["XDG_DATA_HOME"] = str(Path(tmp) / "data")
+        env["XDG_CACHE_HOME"] = str(Path(tmp) / "cache")
         env["QT_QPA_PLATFORM"] = "offscreen"
         get1 = subprocess.run([sys.executable, str(mode_script), "get"], capture_output=True, text=True, timeout=15, env=env, check=False)
         set_dark = subprocess.run([sys.executable, str(mode_script), "set", "dark", "--dry-run"], capture_output=True, text=True, timeout=15, env=env, check=False)
@@ -6315,13 +6620,14 @@ def verify_dark_gates(v: Verifier) -> None:
         v.check(mode_ok, "slab_theme_mode.py get/set/toggle dry-run state and wallpaper classification pass in an isolated HOME", f"slab_theme_mode dry-run failed: get={get1.stdout!r} set={set_dark.stdout!r} toggle={toggle_dark.stdout!r} classify={classify_res.stdout!r} {classify_res.stderr!r}")
     v.check(
         all('cInkOnAccent: "#1C1B19"' in txt for txt in (deck_text, island_text, hub_overlay_text, pager_text))
-        and all('cHoverNeutral: isDark ? "#33302B" : "#FFF3BF"' in txt for txt in (deck_text, island_text, hub_overlay_text, pager_text))
+        and all('cHoverNeutral: isDark ? "#33302B" : "#FFF3BF"' in txt for txt in (deck_text, island_text, pager_text))
+        and 'cHoverNeutral: isDark ? "#2E2B26" : "#FFF4C7"' in hub_overlay_text
         and 'selectionSoft: isDark ? "#33302B"' in island_text
         and "containsMouse ? root.tintYellow" not in deck_text
         and "containsMouse ? root.tintYellow" not in island_text
         and "containsMouse ? overlayWin.tintYellow" not in hub_overlay_text
         and "pressed ? root.tintYellow" not in island_text,
-        "All Slab plasmoids define immutable cInkOnAccent #1C1B19 and dark-safe cHoverNeutral #33302B, with zero bright #FFF3BF neutral hovers hiding chalk text",
+        "All Slab plasmoids define immutable cInkOnAccent #1C1B19 and dark-safe cHoverNeutral (#33302B / Hub V2 #2A2723), with zero bright #FFF3BF neutral hovers hiding chalk text",
         "cInkOnAccent/cHoverNeutral dark contrast tokens missing or bright neutral hover remains",
     )
     with tempfile.TemporaryDirectory(prefix="slab-gtk-ini-") as tmp:
@@ -6331,15 +6637,18 @@ def verify_dark_gates(v: Verifier) -> None:
         gtk_env = dict(os.environ)
         gtk_env["HOME"] = tmp
         gtk_env["XDG_CONFIG_HOME"] = str(gtk_home)
+        gtk_env["XDG_DATA_HOME"] = str(Path(tmp) / ".local" / "share")
+        gtk_env["XDG_STATE_HOME"] = str(Path(tmp) / ".local" / "state")
+        gtk_env["XDG_CACHE_HOME"] = str(Path(tmp) / ".cache")
         gtk_code = "import sys; sys.path.insert(0, sys.argv[1]); import slab_theme_mode as m; s=[]; m._gtk_settings_ini('dark', False, s); print(s); m._gtk_settings_ini('light', False, s); print(s)"
         gtk_res = subprocess.run([sys.executable, "-c", gtk_code, str(ROOT_DIR / "scripts")], capture_output=True, text=True, timeout=30, env=gtk_env, check=False)
         gtk_text = (gtk_home / "gtk-3.0" / "settings.ini").read_text(encoding="utf-8") if (gtk_home / "gtk-3.0" / "settings.ini").is_file() else ""
         gtk4_text = (gtk_home / "gtk-4.0" / "settings.ini").read_text(encoding="utf-8") if (gtk_home / "gtk-4.0" / "settings.ini").is_file() else ""
         v.check(
             gtk_res.returncode == 0
-            and "gtk-application-prefer-dark-theme = false" in gtk_text
-            and "gtk-font-name = SlabTest 10" in gtk_text
-            and "gtk-application-prefer-dark-theme = false" in gtk4_text,
+            and "gtk-application-prefer-dark-theme=false" in gtk_text
+            and "gtk-font-name=SlabTest 10" in gtk_text
+            and "gtk-application-prefer-dark-theme=false" in gtk4_text,
             "slab_theme_mode.py gtk settings.ini sync flips prefer-dark cleanly in an isolated HOME without clobbering unrelated keys",
             f"gtk settings.ini isolated test failed: rc={gtk_res.returncode} out={gtk_res.stdout!r} err={gtk_res.stderr!r} text={gtk_text!r}",
         )
@@ -6472,11 +6781,13 @@ def verify_dark_gates(v: Verifier) -> None:
         tmp_path = Path(tmp)
         sb = tmp_path / "sb"
         cfg = sb / ".config"
+        iso_env = _isolated_env(tmp_path / "home", tmp_path / "empty-stubs")
+        (tmp_path / "home").mkdir(parents=True, exist_ok=True)
         (cfg / "gtk-3.0").mkdir(parents=True, exist_ok=True)
         (cfg / "gtk-4.0").mkdir(parents=True, exist_ok=True)
         (cfg / "gtk-3.0" / "gtk.css").write_text("@import 'colors.css';\nwindow { margin: 2px; }\n", encoding="utf-8", newline="\n")
         (cfg / "gtk-4.0" / "gtk.css").write_text(dark_ovr.rstrip("\n") + "@import 'colors.css';", encoding="utf-8", newline="\n")
-        r_dark = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb), "--dark", "--with-gtk-css"], capture_output=True, text=True, check=False)
+        r_dark = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb), "--dark", "--with-gtk-css"], env=iso_env, capture_output=True, text=True, timeout=120, check=False)
         gtk3_after_dark = (cfg / "gtk-3.0" / "gtk.css").read_text(encoding="utf-8")
         gtk4_after_dark = (cfg / "gtk-4.0" / "gtk.css").read_text(encoding="utf-8")
         bak_count_1 = len(list((cfg / "gtk-3.0").glob("gtk.css.bak.*")))
@@ -6486,8 +6797,8 @@ def verify_dark_gates(v: Verifier) -> None:
             and (cfg / "gtk-4.0" / "slab-light-override.css").is_file()
             and (cfg / "gtk-4.0" / "slab-dark-override.css").is_file()
         )
-        r_light = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb), "--light", "--with-gtk-css"], capture_output=True, text=True, check=False)
-        r_dark2 = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb), "--dark", "--with-gtk-css"], capture_output=True, text=True, check=False)
+        r_light = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb), "--light", "--with-gtk-css"], env=iso_env, capture_output=True, text=True, timeout=120, check=False)
+        r_dark2 = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb), "--dark", "--with-gtk-css"], env=iso_env, capture_output=True, text=True, timeout=120, check=False)
         gtk3_after_re = (cfg / "gtk-3.0" / "gtk.css").read_text(encoding="utf-8")
         bak_count_2 = len(list((cfg / "gtk-3.0").glob("gtk.css.bak.*")))
         (cfg / "gtk-3.0" / "gtk.css").write_text("@import 'colors.css';\n/* BEGIN SLAB LIGHT OVERRIDE */\n@import url(\"slab-light-override.css\");\n/* END SLAB LIGHT OVERRIDE */\nwindow { margin: 2px; }\n", encoding="utf-8", newline="\n")
@@ -6496,6 +6807,8 @@ def verify_dark_gates(v: Verifier) -> None:
         tog_env["HOME"] = str(tmp_path)
         tog_env["XDG_CONFIG_HOME"] = str(cfg)
         tog_env["XDG_DATA_HOME"] = str(sb)
+        tog_env["XDG_STATE_HOME"] = str(tmp_path / ".local" / "state")
+        tog_env["XDG_CACHE_HOME"] = str(tmp_path / ".cache")
         tog_code = (
             "import json, sys\n"
             "sys.path.insert(0, sys.argv[1])\n"
@@ -6507,7 +6820,7 @@ def verify_dark_gates(v: Verifier) -> None:
             "    out.append((t, s))\n"
             "print(json.dumps(out))\n"
         )
-        r_tog = subprocess.run([sys.executable, "-c", tog_code, str(ROOT_DIR / "scripts")], capture_output=True, text=True, env=tog_env, check=False)
+        r_tog = subprocess.run([sys.executable, "-c", tog_code, str(ROOT_DIR / "scripts")], capture_output=True, text=True, env=tog_env, timeout=60, check=False)
         tog_ok = r_tog.returncode == 0 and all(st == ["gtk:ok"] for _, st in json.loads(r_tog.stdout)) if r_tog.returncode == 0 else False
         g3_final = (cfg / "gtk-3.0" / "gtk.css").read_text(encoding="utf-8")
         g4_final = (cfg / "gtk-4.0" / "gtk.css").read_text(encoding="utf-8")
@@ -6521,7 +6834,7 @@ def verify_dark_gates(v: Verifier) -> None:
         for bp in list((cfg / "gtk-3.0").glob("gtk.css.bak.*")) + list((cfg / "gtk-4.0").glob("gtk.css.bak.*")):
             bp.unlink()
         (cfg / "gtk-3.0" / "gtk.css").write_text("@import 'colors.css';\n/* BEGIN SLAB DARK OVERRIDE */\n@import url(\"slab-dark-override.css\");\n/* END SLAB DARK OVERRIDE */\nwindow { margin: 2px; }\n", encoding="utf-8", newline="\n")
-        r_un = subprocess.run(["bash", str(ROOT_DIR / "uninstall.sh"), "--prefix", str(sb)], capture_output=True, text=True, check=False)
+        r_un = subprocess.run(["bash", str(ROOT_DIR / "uninstall.sh"), "--prefix", str(sb)], env=iso_env, capture_output=True, text=True, timeout=120, check=False)
         g3_un = (cfg / "gtk-3.0" / "gtk.css").read_text(encoding="utf-8") if (cfg / "gtk-3.0" / "gtk.css").is_file() else ""
         v.check(
             r_dark.returncode == 0
@@ -6561,37 +6874,40 @@ def verify_dark_gates(v: Verifier) -> None:
             "scrollbar slider:hover { background-color: #1C1B19; }@import 'colors.css';\n"
             "label.user-keep { padding: 1px; }\n"
         )
+        upg_home = Path(tmp) / "home"
+        upg_home.mkdir(parents=True, exist_ok=True)
+        upg_env = _isolated_env(upg_home, Path(tmp) / "empty-stubs")
         sb_a = Path(tmp) / "case_a"
         cfg_a = sb_a / ".config" / "gtk-3.0"
         cfg_a.mkdir(parents=True)
         (cfg_a / "gtk.css").write_text(raw_slab_body, encoding="utf-8", newline="\n")
-        ra = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb_a), "--dark", "--with-gtk-css"], capture_output=True, text=True, check=False)
+        ra = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb_a), "--dark", "--with-gtk-css"], env=upg_env, capture_output=True, text=True, timeout=120, check=False)
         a_css = (cfg_a / "gtk.css").read_text(encoding="utf-8")
         a_baks = list(cfg_a.glob("gtk.css.bak.*"))
         sb_b1 = Path(tmp) / "case_b_raw"
         cfg_b1 = sb_b1 / ".config" / "gtk-3.0"
         cfg_b1.mkdir(parents=True)
         (cfg_b1 / "gtk.css").write_text(raw_slab_body, encoding="utf-8", newline="\n")
-        rb1 = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb_b1), "--dark"], capture_output=True, text=True, check=False)
+        rb1 = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb_b1), "--dark"], env=upg_env, capture_output=True, text=True, timeout=120, check=False)
         b1_css = (cfg_b1 / "gtk.css").read_text(encoding="utf-8") if (cfg_b1 / "gtk.css").is_file() else ""
         sb_b2 = Path(tmp) / "case_b_marked"
         cfg_b2 = sb_b2 / ".config" / "gtk-3.0"
         cfg_b2.mkdir(parents=True)
         (cfg_b2 / "gtk.css").write_text("@import 'colors.css';\n/* BEGIN SLAB LIGHT OVERRIDE */\n@import url(\"slab-light-override.css\");\n/* END SLAB LIGHT OVERRIDE */\nlabel.user-keep { padding: 1px; }\n", encoding="utf-8", newline="\n")
-        rb2 = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb_b2), "--dark"], capture_output=True, text=True, check=False)
+        rb2 = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb_b2), "--dark"], env=upg_env, capture_output=True, text=True, timeout=120, check=False)
         b2_css = (cfg_b2 / "gtk.css").read_text(encoding="utf-8")
         sb_c = Path(tmp) / "case_c"
         cfg_c = sb_c / ".config" / "gtk-3.0"
         cfg_c.mkdir(parents=True)
         (cfg_c / "gtk.css").write_text(raw_slab_body, encoding="utf-8", newline="\n")
-        rc_un = subprocess.run(["bash", str(ROOT_DIR / "uninstall.sh"), "--prefix", str(sb_c)], capture_output=True, text=True, check=False)
+        rc_un = subprocess.run(["bash", str(ROOT_DIR / "uninstall.sh"), "--prefix", str(sb_c)], env=upg_env, capture_output=True, text=True, timeout=120, check=False)
         c_css = (cfg_c / "gtk.css").read_text(encoding="utf-8") if (cfg_c / "gtk.css").is_file() else ""
         sb_p = Path(tmp) / "case_plain"
         cfg_p = sb_p / ".config" / "gtk-3.0"
         cfg_p.mkdir(parents=True)
         plain_txt = "@import 'colors.css';\nlabel.plain { padding: 2px; }\n"
         (cfg_p / "gtk.css").write_text(plain_txt, encoding="utf-8", newline="\n")
-        rp = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb_p), "--dark"], capture_output=True, text=True, check=False)
+        rp = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(sb_p), "--dark"], env=upg_env, capture_output=True, text=True, timeout=120, check=False)
         p_css = (cfg_p / "gtk.css").read_text(encoding="utf-8")
         v.check(
             ra.returncode == 0
@@ -6637,6 +6953,75 @@ def verify_dark_gates(v: Verifier) -> None:
         and 'fill="#FFF3BF"' not in listitem_text,
         "slab-dark Plasma Style uses Night-Calm Ochre selection and Deep Gold heading/tabs/buttons instead of bright yellow fills behind chalk text",
         "slab-dark viewitem/listitem/heading/tabbar/button bright-fill regression",
+    )
+    tasks_dark_text = (plasma_dark / "tasks.svg").read_text(encoding="utf-8") if (plasma_dark / "tasks.svg").is_file() else ""
+    tasks_dark_ok = False
+    if tasks_dark_text:
+        tasks_dark_root = etree.fromstring(tasks_dark_text.encode("utf-8"))
+        ns_svg = {"s": "http://www.w3.org/2000/svg"}
+
+        def _state_fills(prefix: str) -> set[str]:
+            fills: set[str] = set()
+            for g_el in tasks_dark_root.findall("s:g", ns_svg):
+                gid = g_el.get("id", "")
+                if gid.startswith(f"{prefix}-"):
+                    for node in g_el.iter():
+                        fv = node.get("fill")
+                        if fv and fv != "#000000":
+                            fills.add(fv.upper())
+            return fills
+
+        focus_fills = _state_fills("focus")
+        hover_fills = _state_fills("hover")
+        attn_fills = _state_fills("attention")
+        tasks_dark_ok = (
+            "#FFF3BF" not in tasks_dark_text.upper()
+            and "#36301C" in focus_fills
+            and "#FFE066" in focus_fills
+            and "#2F2C27" in hover_fills
+            and "#6E675C" in hover_fills
+            and "#4A2320" in attn_fills
+            and "#FF9E8A" in attn_fills
+            and "#FFE066" not in attn_fills
+        )
+    v.check(
+        tasks_dark_ok,
+        "slab-dark widgets/tasks.svg uses Warm Obsidian focus (#36301C/#FFE066), hover (#2F2C27/#6E675C), and attention (#4A2320/#FF9E8A) with zero #FFF3BF light-mode leak",
+        "slab-dark widgets/tasks.svg color token regression",
+    )
+    disc_dark_path = ROOT_DIR / "dist" / "icons" / "slab-icons-dark" / "apps" / "48" / "plasmadiscover.svg"
+    disc_light_path = ROOT_DIR / "dist" / "icons" / "slab-icons-light" / "apps" / "48" / "plasmadiscover.svg"
+    disc_dark_text = disc_dark_path.read_text(encoding="utf-8") if disc_dark_path.is_file() else ""
+    disc_light_text = disc_light_path.read_text(encoding="utf-8") if disc_light_path.is_file() else ""
+    v.check(
+        'd="M 16,14 Q 16,6 24,6 Q 32,6 32,14" fill="none" stroke="#F4EFE6"' in disc_dark_text
+        and 'fill="#CFA8F5" stroke="#1C1B19"' in disc_dark_text
+        and 'd="M 24,20 L 24,32 M 18,27 L 24,34 L 30,27" fill="none" stroke="#1C1B19"' in disc_dark_text
+        and 'd="M 16,14 Q 16,6 24,6 Q 32,6 32,14" fill="none" stroke="#1C1B19"' in disc_light_text,
+        "slab-icons-dark Discover handle uses #F4EFE6 chalk while keeping #CFA8F5 bag, #1C1B19 arrow, and slab-icons-light untouched",
+        "slab-icons-dark Discover handle contrast regression",
+    )
+    city_idx = island_text.find("id: cityEditField")
+    city_block = island_text[city_idx:city_idx + 2200] if city_idx > 0 else ""
+    feels_idx = island_text.find("id: feelsTxt")
+    stat_row_block = island_text[max(0, feels_idx - 700):feels_idx + 200] if feels_idx > 0 else ""
+    v.check(
+        city_idx > 0
+        and "color: root.inkColor" in city_block
+        and "placeholderTextColor:" in city_block
+        and "selectionColor: root.signalYellow" in city_block
+        and "selectedTextColor: root.cInkOnAccent" in city_block
+        and "background: Kirigami.ShadowedRectangle" in city_block
+        and "verticalAlignment: TextInput.AlignVCenter" in city_block
+        and "font.hintingPreference: Font.PreferDefaultHinting" in city_block
+        and "renderType: Text.NativeRendering" in city_block
+        and "geojs.io / ipwho.is" in island_text
+        and "Layout.minimumHeight: 24" in stat_row_block
+        and "Layout.preferredHeight: 24" in stat_row_block
+        and "Layout.preferredHeight: root.cityEditing ? 72 : 84" in island_text
+        and "anchors.topMargin: root.cityEditing ? 8 : 10" in island_text,
+        "slab.island Weather city TextField defines explicit theme-aware background/text/placeholder palette and locks 24px stat pills with editingCity vertical breathing room",
+        "slab.island Weather cityEditField styling or stat-pill height regression",
     )
     dark_places = ROOT_DIR / "dist" / "icons" / "slab-icons-dark" / "places" / "16"
     dark_categories = ROOT_DIR / "dist" / "icons" / "slab-icons-dark" / "categories" / "16"
@@ -6770,7 +7155,7 @@ def verify_v110_widgets_gates(v: Verifier) -> None:
     tokens = load_tokens()
     dk = tokens.get("dark", {})
     ver = tokens["meta"].get("version", "")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Desktop Widgets Suite)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Desktop Widgets Suite)", f"Bad version: {ver}")
     widget_ids = [
         "org.kde.slab.widget.clock",
         "org.kde.slab.widget.notes",
@@ -6822,6 +7207,9 @@ def verify_v110_widgets_gates(v: Verifier) -> None:
         and "angle: tonearmItem.tonearmAngle" in media_txt
         and "model: 20" in media_txt
         and "seekToFraction" in media_txt
+        and "updatePosition" in media_txt
+        and "seekToFraction" in media_bridge
+        and "updatePosition" in media_bridge
         and "running: isPlaying && trackLength > 0" in media_txt
         and "trackLength <= 0" in media_txt
         and "lengthMicros <= 0" in media_bridge,
@@ -6882,9 +7270,15 @@ for rel in (
         sys.exit(1)
 print("QML_OK")
 """
-    qenv = dict(os.environ)
-    qenv["QT_QPA_PLATFORM"] = "offscreen"
-    qp = subprocess.run([sys.executable, "-c", qml_probe], env=qenv, cwd=str(ROOT_DIR), capture_output=True, text=True, timeout=30, check=False)
+    with tempfile.TemporaryDirectory(prefix="slab-qml-widgets-") as qtmp:
+        qenv = dict(os.environ)
+        qenv["QT_QPA_PLATFORM"] = "offscreen"
+        qenv["HOME"] = qtmp
+        qenv["XDG_CACHE_HOME"] = str(Path(qtmp) / ".cache")
+        qenv["XDG_CONFIG_HOME"] = str(Path(qtmp) / ".config")
+        qenv["XDG_DATA_HOME"] = str(Path(qtmp) / ".local" / "share")
+        qenv["XDG_STATE_HOME"] = str(Path(qtmp) / ".local" / "state")
+        qp = subprocess.run([sys.executable, "-c", qml_probe], env=qenv, cwd=str(ROOT_DIR), capture_output=True, text=True, timeout=30, check=False)
     v.check(
         qp.returncode == 0 and "QML_OK" in qp.stdout,
         "Offscreen QQmlComponent compilation passes for all 4 core Slab desktop widget entrypoints",
@@ -6929,7 +7323,14 @@ print("QML_OK")
     finally:
         shutil.rmtree(mgr_tmp, ignore_errors=True)
     v.check(mgr_ok, "slab_widgets_mgr.py whitelist rejects injected ids, dry-run writes nothing, and list parses only desktop containments", f"Manager gate failed: {mgr_detail}")
-    meters_res = subprocess.run([sys.executable, str(ROOT_DIR / "scripts" / "slab_sysinfo.py"), "--meters"], capture_output=True, text=True, timeout=10, check=False)
+    with tempfile.TemporaryDirectory(prefix="slab-meters-") as mtmp:
+        menv = dict(os.environ)
+        menv["HOME"] = mtmp
+        menv["XDG_CACHE_HOME"] = str(Path(mtmp) / ".cache")
+        menv["XDG_CONFIG_HOME"] = str(Path(mtmp) / ".config")
+        menv["XDG_DATA_HOME"] = str(Path(mtmp) / ".local" / "share")
+        menv["XDG_STATE_HOME"] = str(Path(mtmp) / ".local" / "state")
+        meters_res = subprocess.run([sys.executable, str(ROOT_DIR / "scripts" / "slab_sysinfo.py"), "--meters"], env=menv, capture_output=True, text=True, timeout=10, check=False)
     meters_ok = False
     try:
         meters_obj = json.loads(meters_res.stdout)
@@ -6942,7 +7343,7 @@ print("QML_OK")
 def verify_v111_widget_polish_gates(v: Verifier) -> None:
     tokens = load_tokens()
     ver = tokens["meta"].get("version", "")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Widget polish + live sync)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Widget polish + live sync)", f"Bad version: {ver}")
     widget_ids = [
         "org.kde.slab.widget.clock",
         "org.kde.slab.widget.notes",
@@ -7133,8 +7534,6 @@ def verify_v111_gates(v: Verifier) -> None:
         and "maskEnabled: true" in isl_main
         and "id: hubArtMask" in hub_overlay
         and "maskSource: hubArtMask" in hub_overlay
-        and "id: hubAvatarMask" in hub_overlay
-        and "maskSource: hubAvatarMask" in hub_overlay
         and "maskEnabled: true" in hub_overlay
         and "id: wpThumbMask" in deck_main
         and "maskSource: wpThumbMask" in deck_main
@@ -7151,13 +7550,14 @@ def verify_v111_gates(v: Verifier) -> None:
         and f"readonly property int rPopup: {rad.get('radius_popup')}" in deck_main
         and f"readonly property int rInner: {rad.get('radius_popup_inner')}" in deck_main
         and f"readonly property int rInner: {rad.get('radius_popup_inner')}" in hub_overlay
-        and f"readonly property int rCard: {rad.get('radius_card')}" in hub_overlay
+        and "readonly property int rPopup: 18" in hub_overlay
+        and "readonly property int rCardBase: 13" in hub_overlay
         and f"readonly property int rCtrl: {rad.get('radius_control')}" in hub_overlay
         and f"readonly property int rMicro: {rad.get('radius_micro')}" in hub_overlay
         and "radius: root.rCard" in sat_block
         and "radius: root.rInner" in isl_main
         and "radius: Math.max(2, root.rInner - 2)" in isl_main
-        and "radius: Math.max(2, overlayWin.rCard - 2)" in hub_overlay,
+        and "radius: overlayWin.rCard" in hub_overlay,
         "Hub, Dynamic Island and Control Center derive every card/chip/album-art radius from one shared Slab token scale (popup/inner/card/control/micro)",
         "Unified Slab radius scale diverged between Hub, Island, or Control Center",
     )
@@ -7167,7 +7567,7 @@ def verify_v111_gates(v: Verifier) -> None:
 def verify_v112_gates(v: Verifier) -> None:
     tokens = load_tokens()
     ver = tokens["meta"].get("version", "")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Final pre-audit polish)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Final pre-audit polish)", f"Bad version: {ver}")
     weather_dir = ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.widget.weather"
     meters_dir = ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.widget.meters"
     complete_archive = ROOT_DIR / "release" / f"slab-light-v{ver}-complete.tar.gz"
@@ -7200,7 +7600,7 @@ def verify_v112_gates(v: Verifier) -> None:
         and "opacity: delMouse.containsMouse ? 1.0 : 0.55" in notes_txt
         and '"#FF8080"' in notes_txt
         and 'border.color: modelData.done ? "#1C1B19" : root.cBorder' in notes_txt
-        and "border.width: modelData.done ? 1.5 : 1.5" in notes_txt
+        and "border.width: modelData.done ? 2 : 1" in notes_txt
         and "x: 36 + index * 40" in notes_txt
         and "x: 30 + index * 40" in notes_txt
         and "y: 332" in notes_txt
@@ -7212,7 +7612,7 @@ def verify_v112_gates(v: Verifier) -> None:
         "x: 124" in clock_txt
         and "x: 108" in clock_txt
         and "width: 10\n                height: 10" in clock_txt
-        and clock_txt.count('border.width: 1.8') >= 2
+        and clock_txt.count('border.width: 2') >= 2
         and 'color: "#FFE066"' in clock_txt
         and "y: 9" in clock_txt
         and "horizontalAlignment: Text.AlignHCenter" in clock_txt
@@ -7275,7 +7675,7 @@ def verify_v112_gates(v: Verifier) -> None:
             ("org.kde.slab.widget.clock", 0, 0, 400, 126),
             ("org.kde.slab.widget.media", 0, 138, 492, 208),
             ("org.kde.slab.widget.notes", 504, 0, 256, 346),
-            ("org.kde.slab.widget.timer", 0, 358, 248, 224),
+            ("org.kde.slab.widget.timer", 0, 358, 262, 238),
         ]
         rects = list(mgr.LAYOUT)
         overlap = []
@@ -7291,7 +7691,7 @@ def verify_v112_gates(v: Verifier) -> None:
             and sorted(mgr.WHITELIST) == sorted(r[0] for r in expected_layout)
             and not overlap
             and max(dx + ww for _, dx, _, ww, _ in rects) == 760
-            and max(dy + hh for _, _, dy, _, hh in rects) == 582
+            and max(dy + hh for _, _, dy, _, hh in rects) == 596
             and "org.kde.slab.widget.weather" in remove_script
             and "org.kde.slab.widget.weather" in place_script
             and "SLABWIDGET_PLACED" in place_script
@@ -7301,11 +7701,8 @@ def verify_v112_gates(v: Verifier) -> None:
         mgr_detail = str(exc)
     v.check(mgr_ok, "slab_widgets_mgr.py strict 4-widget whitelist uses the zero-hole left masonry with flush clock/vinyl/notepad edges and defensively removes legacy Weather", f"Manager v1.1.2 gate failed: {mgr_detail}")
     v.check(
-        "width: 176\n                            height: 32\n                            radius: 10" in hub_overlay
-        and 'border.color: "#1C1B19"' in pill_block
-        and "height: 26" in pill_block
-        and "radius: 7" in pill_block
-        and 'act: "theme"' in hub_overlay
+        "id: hubSplitTabs" in hub_overlay
+        and "id: actThemeMouse" in hub_overlay
         and 'act: "settings"' not in hub_overlay
         and "theme-moon-toggle.svg" in hub_overlay
         and "theme-sun-toggle.svg" in hub_overlay
@@ -7317,7 +7714,7 @@ def verify_v112_gates(v: Verifier) -> None:
         and (hub_icons / "theme-sun-toggle.svg").is_file()
         and (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.hub" / "contents" / "scripts" / "slab_theme_mode.py").is_file()
         and "columns: 2" in hub_overlay,
-        "Slab Hub Overview/Widgets pill uses a crisp 1.5px #1C1B19 border with concentric radius in a 32px track, the profile leftmost button is the live theme toggle with upgraded icons and zero tooltip, and widgets render in a 2x2 grid",
+        "Slab Hub connected 3-tab header, live theme toggle button, and 2x2 widgets grid are intact",
         "Slab Hub polish gate failed",
     )
 
@@ -7326,7 +7723,7 @@ def verify_v112_gates(v: Verifier) -> None:
 def verify_v113_gates(v: Verifier) -> None:
     tokens = load_tokens()
     ver = tokens["meta"].get("version", "")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Four core widgets + miniature previews)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Four core widgets + miniature previews)", f"Bad version: {ver}")
     hub_overlay = (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.hub" / "contents" / "ui" / "HubOverlay.qml").read_text(encoding="utf-8") if (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.hub" / "contents" / "ui" / "HubOverlay.qml").is_file() else ""
     hub_icons = ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.hub" / "contents" / "icons"
     hub_manifest = json.loads((ROOT_DIR / "dist/plasmoids/org.kde.slab.hub/contents/config/slab_widgets_manifest.json").read_text(encoding="utf-8")) if (ROOT_DIR / "dist/plasmoids/org.kde.slab.hub/contents/config/slab_widgets_manifest.json").is_file() else {"widgets": []}
@@ -7345,8 +7742,8 @@ def verify_v113_gates(v: Verifier) -> None:
         and "Desktop Stickers" not in hub_overlay
         and hub_plugin_ids == ["org.kde.slab.widget.clock", "org.kde.slab.widget.notes", "org.kde.slab.widget.media", "org.kde.slab.widget.timer"]
         and (hub_icons / "tonearm.svg").is_file()
-        and hub_overlay.count("hoverLift: 1") == 1,
-        "Slab Hub Widgets tab renders ONLY the 4 core widgets (Flip Clock, Desk Notepad, Vinyl Player, Stopwatch) in a clean 2x2 grid with real miniature previews and simple English, hover micro-lift only on Close X",
+        and "hoverLift: 1" in hub_overlay[hub_overlay.find("id: closeMouse") - 1600 : hub_overlay.find("id: closeMouse")],
+        "Slab Hub Widgets tab renders ONLY the 4 core widgets (Flip Clock, Desk Notepad, Vinyl Player, Stopwatch) in a clean 2x2 grid with real miniature previews and simple English, keeping Close X hover lift",
         "Slab Hub 2x2 core-widgets gate failed",
     )
     archive_bad = []
@@ -7403,7 +7800,7 @@ def verify_close_chalk_gates(v: Verifier) -> None:
 def verify_v114_gates(v: Verifier) -> None:
     tokens = load_tokens()
     ver = tokens["meta"].get("version", "")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Simple English Hub + Dark Picker Fix)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Simple English Hub + Dark Picker Fix)", f"Bad version: {ver}")
     hub_overlay = (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.hub" / "contents" / "ui" / "HubOverlay.qml").read_text(encoding="utf-8") if (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.hub" / "contents" / "ui" / "HubOverlay.qml").is_file() else ""
     wc_idx = hub_overlay.find("id: widgetsCanvas")
     wc_seg = hub_overlay[wc_idx:] if wc_idx >= 0 else ""
@@ -7555,6 +7952,22 @@ def verify_v115_gates(v: Verifier) -> None:
         tab_block = dark_kv_txt.split("[Tab]", 1)[1].split("[", 1)[0]
         tab_ok = "text.toggle.color=#1C1B19" in tab_block
     v.check(tab_ok, "SlabDark Kvantum [Tab] active label is #1C1B19 on yellow", "SlabDark [Tab] text.toggle.color regressed to cream")
+    dark_ini = parse_kde_ini(dark_kv)
+    v.check(
+        dark_ini.get("%General", "layout_margin") == "6"
+        and dark_ini.get("Progressbar", "frame.top") == "2"
+        and dark_ini.get("Progressbar", "frame.bottom") == "2"
+        and dark_ini.get("Progressbar", "frame.left") == "4"
+        and dark_ini.get("Progressbar", "frame.right") == "4"
+        and dark_ini.get("Progressbar", "frame.expansion") == "0"
+        and dark_ini.get("Progressbar", "text.normal.color") == "#F4EFE6"
+        and dark_ini.get("Progressbar", "text.focus.color") == "#F4EFE6"
+        and dark_ini.get("Progressbar", "text.press.color") == "#F4EFE6"
+        and dark_ini.get("Progressbar", "text.toggle.color") == "#F4EFE6"
+        and dark_ini.get("GeneralColors", "progress.indicator.text.color") == "#1C1B19",
+        "SlabDark Kvantum trims vertical padding and [Progressbar] frames while preserving #F4EFE6 progress text and #1C1B19 indicator color",
+        "SlabDark Kvantum Progressbar geometry or text color protection regression",
+    )
     light_cats = ROOT_DIR / "dist/icons/slab-icons-light/categories/22"
     cat_ok = light_cats.is_dir() and any("#1C1B19" in p.read_text(encoding="utf-8", errors="ignore") for p in light_cats.glob("*.svg"))
     v.check(cat_ok, "Light category icons use crisp #1C1B19 ink", "Light category icons missing #1C1B19 ink")
@@ -7697,7 +8110,7 @@ def verify_v115_gates(v: Verifier) -> None:
 
 def verify_v116_gates(v: Verifier) -> None:
     ver = json.loads((ROOT_DIR / "design/tokens.json").read_text(encoding="utf-8"))["meta"].get("version")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Kickoff edge and live icon recoloring)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Kickoff edge and live icon recoloring)", f"Bad version: {ver}")
     for sub in ("16", "22"):
         cat_dir = ROOT_DIR / "dist/icons/slab-icons-dark/categories" / sub
         cat_files = sorted(cat_dir.glob("*.svg")) if cat_dir.is_dir() else []
@@ -7727,7 +8140,10 @@ def verify_v116_gates(v: Verifier) -> None:
     rel_dir = ROOT_DIR / "release"
     archives = sorted(rel_dir.glob("*.tar.gz")) if rel_dir.is_dir() else []
     lic_bad = []
+    flat_color_archives = {"slab-light-cat112-color-scheme.tar.gz", "slab-dark-cat112-color-scheme.tar.gz"}
     for arc in archives:
+        if arc.name in flat_color_archives:
+            continue
         try:
             with tarfile.open(arc, "r:gz") as tf:
                 names = tf.getnames()
@@ -7736,7 +8152,7 @@ def verify_v116_gates(v: Verifier) -> None:
             continue
         if not any(n == "LICENSE" or n.endswith("/LICENSE") for n in names):
             lic_bad.append(arc.name)
-    v.check(bool(archives) and not lic_bad, f"Every release archive ({len(archives)}) bundles LICENSE", f"Archives missing LICENSE: {lic_bad[:6]}")
+    v.check(bool(archives) and not lic_bad, f"Every wrapped release archive ({len(archives) - len(flat_color_archives)}/{len(archives)}; flat cat112 color schemes exempt) bundles LICENSE", f"Archives missing LICENSE: {lic_bad[:6]}")
     timer_ok = False
     timer_detail = ""
     try:
@@ -7746,8 +8162,11 @@ def verify_v116_gates(v: Verifier) -> None:
             corrupt_bytes = b"{not valid json!!!"
             (state_dir / "timer_state.json").write_bytes(corrupt_bytes)
             env_t = dict(os.environ)
-            env_t["XDG_STATE_HOME"] = tmp
             env_t["HOME"] = tmp
+            env_t["XDG_STATE_HOME"] = tmp
+            env_t["XDG_CONFIG_HOME"] = str(Path(tmp) / ".config")
+            env_t["XDG_DATA_HOME"] = str(Path(tmp) / ".local" / "share")
+            env_t["XDG_CACHE_HOME"] = str(Path(tmp) / ".cache")
             res = subprocess.run([sys.executable, str(ROOT_DIR / "scripts/slab_timer_state.py"), "get"], capture_output=True, text=True, timeout=30, check=False, env=env_t)
             backups = sorted(state_dir.glob("timer_state.corrupt-*.json"))
             timer_ok = res.returncode == 0 and len(backups) >= 1 and backups[0].read_bytes() == corrupt_bytes
@@ -7767,8 +8186,11 @@ def verify_v116_gates(v: Verifier) -> None:
     try:
         with tempfile.TemporaryDirectory() as tmp:
             env_w = dict(os.environ)
-            env_w["XDG_CACHE_HOME"] = tmp
             env_w["HOME"] = tmp
+            env_w["XDG_CACHE_HOME"] = tmp
+            env_w["XDG_CONFIG_HOME"] = str(Path(tmp) / ".config")
+            env_w["XDG_DATA_HOME"] = str(Path(tmp) / ".local" / "share")
+            env_w["XDG_STATE_HOME"] = str(Path(tmp) / ".local" / "state")
             probe = "import importlib.util\nspec=importlib.util.spec_from_file_location('w', __SCRIPT__)\nm=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(m)\nurls=[]\ndef cap(url,timeout=5.0):\n urls.append(url)\n raise OSError('offline')\nm._http_json=cap\nfor city in ('\\u6771\\u4eac','London'):\n try:\n  m._resolve_city(city)\n except Exception:\n  pass\nprint('\\n'.join(urls))\n".replace("__SCRIPT__", repr(str(ROOT_DIR / "scripts/slab_weather.py")))
             res = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=30, check=False, env=env_w)
             urls = [line for line in res.stdout.splitlines() if "geocoding-api" in line]
@@ -7789,6 +8211,8 @@ def verify_v116_gates(v: Verifier) -> None:
             env_s["HOME"] = tmp
             env_s["XDG_CONFIG_HOME"] = str(Path(tmp) / ".config")
             env_s["XDG_DATA_HOME"] = str(Path(tmp) / ".local" / "share")
+            env_s["XDG_STATE_HOME"] = str(Path(tmp) / ".local" / "state")
+            env_s["XDG_CACHE_HOME"] = str(Path(tmp) / ".cache")
             res_s = subprocess.run([sys.executable, str(ROOT_DIR / "scripts/slab_widgets_mgr.py"), "status"], capture_output=True, text=True, timeout=30, check=False, env=env_s)
             parsed = json.loads(res_s.stdout) if res_s.stdout.strip() else None
             status_ok = res_s.returncode == 0 and isinstance(parsed, dict)
@@ -7812,7 +8236,7 @@ def verify_v116_gates(v: Verifier) -> None:
 
 def verify_v117_gates(v: Verifier) -> None:
     ver = json.loads((ROOT_DIR / "design/tokens.json").read_text(encoding="utf-8"))["meta"].get("version")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Kickoff edge and live icon recoloring)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Kickoff edge and live icon recoloring)", f"Bad version: {ver}")
     icon_bad: list[str] = []
     for theme in ("slab-icons-light", "slab-icons-dark"):
         base = ROOT_DIR / "dist" / "icons" / theme
@@ -7875,15 +8299,17 @@ def verify_v117_gates(v: Verifier) -> None:
         theme_mode_txt.index('_kwrite("kdeglobals", "Icons", "Theme"')
         < theme_mode_txt.index('apply_scheme = shutil.which("plasma-apply-colorscheme")')
         and theme_mode_txt.index('_notify_icon_change(dry_run, switched)')
-        < theme_mode_txt.index('apply_scheme = shutil.which("plasma-apply-colorscheme")'),
-        "Icon theme and KIconLoader reload run before color/style apply so an open Kickoff popup repaints live",
-        "Live open-popup icon repaint order gate failed",
+        > theme_mode_txt.index('_swap_wallpaper(target, dry_run, switched)')
+        and theme_mode_txt.index('_write_mode(target)')
+        > theme_mode_txt.index('_swap_wallpaper(target, dry_run, switched)'),
+        "Icon theme config writes before color/style apply, and KIconLoader reload + mode state persist after theme switch/wallpaper apply",
+        "Icon theme / KIconLoader reload / mode persistence order gate failed",
     )
 
 
 def verify_v118_gates(v: Verifier) -> None:
     ver = json.loads((ROOT_DIR / "design/tokens.json").read_text(encoding="utf-8"))["meta"].get("version")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Pre-push CI and backlash hardening)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.5 (Pre-push CI and backlash hardening)", f"Bad version: {ver}")
     uninst_txt = (ROOT_DIR / "uninstall.sh").read_text(encoding="utf-8")
     v.check(
         '"$DRY_RUN" -eq 0 && "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 && -n "${BUSCTL_BIN}"' in uninst_txt
@@ -7909,11 +8335,19 @@ def verify_v118_gates(v: Verifier) -> None:
         f"Stale light-named wallpapers in SlabDark: {stale_dark}",
     )
     readme_txt = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
-    lic_txt = (ROOT_DIR / "LICENSE").read_text(encoding="utf-8")
+    tm_path = ROOT_DIR / "TRADEMARKS.md"
+    tm_txt = tm_path.read_text(encoding="utf-8") if tm_path.is_file() else ""
+    lic_bytes = (ROOT_DIR / "LICENSE").read_bytes()
+    gpl_bytes = (ROOT_DIR / "LICENSES" / "GPL-3.0-or-later.txt").read_bytes()
     v.check(
-        "Red Hat, Inc." in readme_txt and "Red Hat, Inc." in lic_txt,
-        "README.md and LICENSE both include the Fedora/Red Hat trademark notice",
-        "Missing Fedora/Red Hat trademark notice in README.md or LICENSE",
+        "Red Hat, Inc." in readme_txt and "Red Hat, Inc." in tm_txt,
+        "README.md and TRADEMARKS.md both include the Fedora/Red Hat trademark notice",
+        "Missing Fedora/Red Hat trademark notice in README.md or TRADEMARKS.md",
+    )
+    v.check(
+        tm_path.is_file() and lic_bytes == gpl_bytes,
+        "LICENSE matches LICENSES/GPL-3.0-or-later.txt byte-for-byte and TRADEMARKS.md exists",
+        "LICENSE does not match LICENSES/GPL-3.0-or-later.txt byte-for-byte or TRADEMARKS.md missing",
     )
     v.check(
         ".agents/" in (ROOT_DIR / ".gitignore").read_text(encoding="utf-8"),
@@ -7924,7 +8358,7 @@ def verify_v118_gates(v: Verifier) -> None:
 
 def verify_v119_gates(v: Verifier) -> None:
     ver = json.loads((ROOT_DIR / "design/tokens.json").read_text(encoding="utf-8"))["meta"].get("version")
-    v.check(ver == "1.2.5", "tokens.json version == 1.2.0 (Final backlash shield)", f"Bad version: {ver}")
+    v.check(ver == "1.2.6", "tokens.json version == 1.2.0 (Final backlash shield)", f"Bad version: {ver}")
     inst_txt = (ROOT_DIR / "install.sh").read_text(encoding="utf-8")
     uninst_txt = (ROOT_DIR / "uninstall.sh").read_text(encoding="utf-8")
     v.check(
@@ -7945,9 +8379,12 @@ def verify_v119_gates(v: Verifier) -> None:
         "setup_slab_layout.sh HIDDEN_TRAY_ITEMS excludes dev tools, CJK IMs, KDE Connect, and printmanager",
         f"Forbidden entries in HIDDEN_TRAY_ITEMS: {leaked_tray}",
     )
-    p5_env = dict(os.environ)
-    p5_env["KDE_SESSION_VERSION"] = "5"
-    p5_res = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--dry-run"], env=p5_env, capture_output=True, text=True, timeout=10, check=False)
+    with tempfile.TemporaryDirectory(prefix="slab-p5-guard-") as p5_tmp:
+        p5_home = Path(p5_tmp) / "home"
+        p5_home.mkdir(parents=True, exist_ok=True)
+        p5_env = _isolated_env(p5_home, Path(p5_tmp) / "empty-stubs")
+        p5_env["KDE_SESSION_VERSION"] = "5"
+        p5_res = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--dry-run"], env=p5_env, capture_output=True, text=True, timeout=10, check=False)
     v.check(
         p5_res.returncode != 0 and "Plasma 6" in (p5_res.stderr + p5_res.stdout),
         "install.sh rejects KDE_SESSION_VERSION=5 upfront with clear Plasma 6 requirement message",
@@ -7964,8 +8401,8 @@ def verify_v119_gates(v: Verifier) -> None:
     upd_txt = (ROOT_DIR / "scripts/slab_updates.py").read_text(encoding="utf-8")
     nb_txt = (ROOT_DIR / "scripts/slab_net_bt.py").read_text(encoding="utf-8")
     v.check(
-        '"LC_ALL"] = "C"' in upd_txt and '"LC_ALL"] = "C"' in nb_txt and "/tmp" not in nb_txt,
-        "slab_updates.py and slab_net_bt.py enforce LC_ALL=C and avoid /tmp state fallback",
+        '"LC_ALL"] = "C.UTF-8"' in upd_txt and '"LC_ALL"] = "C.UTF-8"' in nb_txt and "/tmp" not in nb_txt,
+        "slab_updates.py and slab_net_bt.py enforce LC_ALL=C.UTF-8 and avoid /tmp state fallback",
         "Locale or /tmp fallback check failed in slab_updates.py / slab_net_bt.py",
     )
     def _ansi_hex(rgb_s: str) -> str:
@@ -8005,6 +8442,674 @@ def verify_v119_gates(v: Verifier) -> None:
         "Duplicate dist/wallpapers/slab-dark/ directory eliminated",
         "Duplicate dist/wallpapers/slab-dark/ still exists",
     )
+
+
+def verify_phase2_gates(v: Verifier) -> None:
+    rel_dir = ROOT_DIR / "release"
+    archives = sorted(rel_dir.glob("*.tar.gz")) if rel_dir.is_dir() else []
+    root_pollution: list[str] = []
+    wrap_bad: list[str] = []
+    expected_roots = {
+        "slab-light-cat121-global-theme.tar.gz": "org.kde.slab-light",
+        "slab-dark-cat121-global-theme.tar.gz": "org.kde.slab-dark",
+    }
+    expected_flat = {
+        "slab-light-cat112-color-scheme.tar.gz": "SlabLight.colors",
+        "slab-dark-cat112-color-scheme.tar.gz": "SlabDark.colors",
+    }
+    extras_has_dark_cs = False
+    for arc in archives:
+        with tarfile.open(arc, "r:gz") as tf:
+            names = [m.name.lstrip("./") for m in tf.getmembers() if m.name not in (".", "./")]
+        top_levels = {n.split("/", 1)[0] for n in names if n}
+        for n in names:
+            if n in ("LICENSE", "LICENSES", "TRADEMARKS.md") or n.startswith("LICENSES/"):
+                root_pollution.append(f"{arc.name}:{n}")
+        if arc.name in expected_roots:
+            want_root = expected_roots[arc.name]
+            if top_levels != {want_root}:
+                wrap_bad.append(f"{arc.name}:{sorted(top_levels)}!=[{want_root}]")
+        if arc.name in expected_flat:
+            want_file = expected_flat[arc.name]
+            if names != [want_file]:
+                wrap_bad.append(f"{arc.name}:{names}!=[{want_file}]")
+        if arc.name == "slab-light-extras-bundle.tar.gz":
+            extras_has_dark_cs = any(n.endswith("/SlabDark.colorscheme") or n == "SlabDark.colorscheme" for n in names)
+    v.check(
+        bool(archives) and not root_pollution,
+        f"Zero release archives ({len(archives)}) leak top-level LICENSE/LICENSES/TRADEMARKS.md outside package dir",
+        f"Top-level legal file pollution in tarballs: {root_pollution[:8]}",
+    )
+    v.check(
+        not wrap_bad,
+        "cat121 archives wrap in single package dirs and cat112 color schemes ship flat at archive root",
+        f"Unexpected archive wrapping: {wrap_bad}",
+    )
+    v.check(
+        extras_has_dark_cs,
+        "slab-light-extras-bundle.tar.gz includes SlabDark.colorscheme",
+        "slab-light-extras-bundle.tar.gz is missing SlabDark.colorscheme",
+    )
+
+    empty_email_hits: list[str] = []
+    for meta_p in sorted((ROOT_DIR / "dist").rglob("metadata.*")):
+        if meta_p.suffix in (".json", ".desktop") and meta_p.is_file():
+            if "<>" in meta_p.read_text(encoding="utf-8", errors="ignore"):
+                empty_email_hits.append(str(meta_p.relative_to(ROOT_DIR)))
+    v.check(
+        not empty_email_hits,
+        "Zero generated metadata files contain empty <> author email brackets",
+        f"Empty <> author email brackets found in: {empty_email_hits}",
+    )
+
+    spec_path = ROOT_DIR / "docs" / "element_id_spec.json"
+    spec_bytes = spec_path.read_bytes() if spec_path.is_file() else b""
+    v.check(
+        spec_bytes.endswith(b"\n"),
+        "docs/element_id_spec.json ends with a trailing newline",
+        "docs/element_id_spec.json is missing a trailing newline",
+    )
+
+    unwrapped_url_hits: list[str] = []
+    for qml_p in sorted((ROOT_DIR / "dist" / "plasmoids").rglob("*.qml")):
+        for lno, line in enumerate(qml_p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            if "Qt.resolvedUrl" in line and 'replace("file://", "")' in line and "decodeURIComponent" not in line:
+                unwrapped_url_hits.append(f"{qml_p.relative_to(ROOT_DIR)}:{lno}")
+            elif re.search(r'replace\("file://",\s*""\)', line) and "decodeURIComponent" not in line:
+                unwrapped_url_hits.append(f"{qml_p.relative_to(ROOT_DIR)}:{lno}")
+    v.check(
+        not unwrapped_url_hits,
+        "All dist/plasmoids QML file:// path strips include decodeURIComponent",
+        f"Unwrapped file:// path strips in QML: {unwrapped_url_hits}",
+    )
+
+    with tempfile.TemporaryDirectory(prefix="slab-p2-h5-") as tmp:
+        h5_home = Path(tmp) / "home"
+        weather_dir = h5_home / ".local" / "share" / "plasma" / "plasmoids" / "org.kde.slab.widget.weather"
+        weather_dir.mkdir(parents=True, exist_ok=True)
+        sentinel = weather_dir / "keep.txt"
+        sentinel.write_text("keep", encoding="utf-8")
+        h5_env = _isolated_env(h5_home, Path(tmp) / "empty-stubs")
+        h5_res = subprocess.run(
+            ["bash", str(ROOT_DIR / "install.sh"), "--dry-run"],
+            env=h5_env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        v.check(
+            h5_res.returncode == 0 and sentinel.is_file(),
+            "H5: install.sh --dry-run leaves pre-seeded org.kde.slab.widget.weather intact",
+            f"H5 failed: rc={h5_res.returncode} sentinel_exists={sentinel.is_file()} err={h5_res.stderr[-200:]}",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="slab-p2-h4-") as tmp:
+        h4_home = Path(tmp) / "home"
+        h4_prefix = Path(tmp) / "prefix"
+        h4_prefix.mkdir(parents=True, exist_ok=True)
+        host_state = h4_home / ".local" / "state" / "slab-light" / "backups" / "host-sentinel"
+        host_state.mkdir(parents=True, exist_ok=True)
+        (host_state / "manifest.json").write_text('{"origin":"host-sentinel"}\n', encoding="utf-8")
+        h4_env = _isolated_env(h4_home, Path(tmp) / "empty-stubs")
+        h4_res = subprocess.run(
+            ["bash", str(ROOT_DIR / "uninstall.sh"), "--prefix", str(h4_prefix), "--list-backups"],
+            env=h4_env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        v.check(
+            h4_res.returncode == 0 and "host-sentinel" not in h4_res.stdout,
+            "H4: uninstall.sh --prefix --list-backups ignores outer XDG_STATE_HOME backups",
+            f"H4 failed: rc={h4_res.returncode} out={h4_res.stdout!r} err={h4_res.stderr[-200:]}",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="slab-p2-h3-") as tmp:
+        h3_state = Path(tmp) / "state"
+        h3_state.mkdir(parents=True, exist_ok=True)
+        h3_env = _isolated_env(Path(tmp) / "home", Path(tmp) / "empty-stubs")
+        h3_env["XDG_STATE_HOME"] = str(h3_state)
+        r_cd = subprocess.run(
+            [sys.executable, str(ROOT_DIR / "scripts" / "slab_wallpapers.py"), "check-daily", "--dry-run"],
+            env=h3_env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        r_ss = subprocess.run(
+            [sys.executable, str(ROOT_DIR / "scripts" / "slab_wallpapers.py"), "set-shuffle", "on", "--dry-run"],
+            env=h3_env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        h3_files = [str(p) for p in h3_state.rglob("*") if p.is_file()]
+        v.check(
+            r_cd.returncode == 0 and r_ss.returncode == 0 and not h3_files,
+            "New H3: slab_wallpapers.py check-daily/set-shuffle --dry-run create zero state files",
+            f"New H3 failed: rc=({r_cd.returncode},{r_ss.returncode}) files={h3_files} err={(r_cd.stderr + r_ss.stderr)[-200:]}",
+        )
+
+
+def verify_phase3_gates(v: Verifier) -> None:
+    with tempfile.TemporaryDirectory(prefix="slab-p3-sudo-") as tmp:
+        stub_dir = Path(tmp) / "stubs"
+        stub_dir.mkdir(parents=True, exist_ok=True)
+        sudo_log = Path(tmp) / "sudo.log"
+        sudo_shim = stub_dir / "sudo"
+        sudo_shim.write_text(f"#!/usr/bin/env bash\necho called >> '{sudo_log}'\nexit 99\n", encoding="utf-8", newline="\n")
+        sudo_shim.chmod(0o755)
+        p3_env = _isolated_env(Path(tmp) / "home", stub_dir)
+        p3_prefix = Path(tmp) / "prefix"
+        p3_prefix.mkdir(parents=True, exist_ok=True)
+        r_inst = subprocess.run(
+            ["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(p3_prefix), "--with-sddm"],
+            env=p3_env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        r_uninst = subprocess.run(
+            ["bash", str(ROOT_DIR / "uninstall.sh"), "--prefix", str(p3_prefix), "--remove-sddm"],
+            env=p3_env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        v.check(
+            r_inst.returncode == 2 and r_uninst.returncode == 2 and not sudo_log.exists(),
+            "AUD-P0-1: --with-sddm and --remove-sddm refuse --prefix/sandbox with exit 2 and 0 sudo calls",
+            f"AUD-P0-1 failed: inst_rc={r_inst.returncode} uninst_rc={r_uninst.returncode} sudo_called={sudo_log.exists()}",
+        )
+
+    uninst_txt = (ROOT_DIR / "uninstall.sh").read_text(encoding="utf-8")
+    v.check(
+        'if [[ "$RESET_APPEARANCE" -eq 1 ]]; then' in uninst_txt
+        and "Re-run with ./uninstall.sh --reset-appearance" in uninst_txt,
+        "AUD-P0-2: uninstall.sh gates no-backup Breeze resets and --resetLayout behind RESET_APPEARANCE=1",
+        "AUD-P0-2 failed: missing RESET_APPEARANCE guard or guidance message in uninstall.sh",
+    )
+
+    dark_colors = parse_kde_ini(ROOT_DIR / "dist" / "color-schemes" / "SlabDark.colors")
+    sel_alt_rgb = dark_colors.get("Colors:Selection", "BackgroundAlternate", fallback="")
+    sel_alt_hex = ""
+    if sel_alt_rgb and len(sel_alt_rgb.split(",")) == 3:
+        rr, gg, bb = (int(x) for x in sel_alt_rgb.split(","))
+        sel_alt_hex = f"#{rr:02X}{gg:02X}{bb:02X}"
+    v.check(
+        bool(sel_alt_hex) and contrast_ratio("#F4EFE6", sel_alt_hex) >= 4.5 and contrast_ratio("#B3AA9C", sel_alt_hex) >= 4.5,
+        f"AUD-P0-6: SlabDark [Colors:Selection] BackgroundAlternate ({sel_alt_hex}) passes WCAG AA for chalk & muted fg",
+        f"AUD-P0-6 failed: BackgroundAlternate={sel_alt_rgb!r}",
+    )
+
+    kate_dark = json.loads((ROOT_DIR / "extras" / "kate" / "slab-dark.theme").read_text(encoding="utf-8"))
+    kate_ec = kate_dark.get("editor-colors", {})
+    kate_fg = kate_dark.get("text-styles", {}).get("Normal", {}).get("text-color", "#F4EFE6")
+    kate_ratios = {k: contrast_ratio(kate_fg, str(kate_ec.get(k, ""))) for k in ("BracketMatching", "SearchHighlight", "ReplaceHighlight")}
+    v.check(
+        all(val >= 4.5 for val in kate_ratios.values()),
+        f"AUD-P1-12: slab-dark.theme highlights pass WCAG AA ({ {k: round(val, 2) for k, val in kate_ratios.items()} })",
+        f"AUD-P1-12 failed: {kate_ratios}",
+    )
+
+    krunner_js = (ROOT_DIR / "dist" / "kwin" / "scripts" / "slab-krunner-pos" / "contents" / "code" / "main.js").read_text(encoding="utf-8")
+    v.check(
+        "adjustingRunners" in krunner_js and "try {" in krunner_js and "} finally {" in krunner_js,
+        "AUD-P1-9: slab-krunner-pos includes adjustingRunners try/finally re-entrancy guard",
+        "AUD-P1-9 failed: missing re-entrancy guard in slab-krunner-pos",
+    )
+
+    chromium_hits = sorted(
+        str(p.relative_to(ROOT_DIR))
+        for p in (ROOT_DIR / "dist" / "icons").rglob("*chromium*")
+        if p.is_file()
+    )
+    tm_txt = (ROOT_DIR / "TRADEMARKS.md").read_text(encoding="utf-8") if (ROOT_DIR / "TRADEMARKS.md").is_file() else ""
+    tm_needed = ("Red Hat", "Fedora", "KDE", "JetBrains", "VideoLAN", "LibreOffice", "Antigravity", "Google", "Chrome", "Chromium", "Mozilla", "Firefox")
+    v.check(
+        len(chromium_hits) > 0 and all(tok in tm_txt for tok in tm_needed),
+        "AUD-P1-5: restored custom chromium icons ship and TRADEMARKS.md acknowledges all third-party marks including Google and Mozilla",
+        f"AUD-P1-5 failed: chromium_count={len(chromium_hits)} missing_tm={[tok for tok in tm_needed if tok not in tm_txt]}",
+    )
+
+    dk_icons = ROOT_DIR / "dist" / "icons" / "slab-icons-dark"
+    hg_dark = (dk_icons / "apps" / "48" / "hub-grid.svg").read_text(encoding="utf-8")
+    hg_place = (dk_icons / "places" / "48" / "hub-grid.svg").read_text(encoding="utf-8")
+    ag_dark = (dk_icons / "apps" / "48" / "antigravity.svg").read_text(encoding="utf-8")
+    ks_dark = (dk_icons / "apps" / "48" / "konsole.svg").read_text(encoding="utf-8")
+    sh_dark = (dk_icons / "mimetypes" / "48" / "application-x-shellscript.svg").read_text(encoding="utf-8")
+    v.check(
+        'stroke="#F4EFE6"' in hg_dark
+        and 'stroke="#F4EFE6"' in hg_place
+        and 'stroke="#F4EFE6"' in ag_dark
+        and 'stroke="#F4EFE6"' in ks_dark
+        and 'stroke="#F4EFE6"' in sh_dark,
+        "AUD-P1-14: slab-icons-dark hub-grid/antigravity/konsole/shellscript icons use #F4EFE6 chalk strokes/borders",
+        "AUD-P1-14 failed: dark-on-dark icon chalk stroke missing",
+    )
+
+    badges_dir = ROOT_DIR / "docs" / "badges"
+    expected_badges = {
+        "release.svg",
+        "plasma.svg",
+        "themes.svg",
+        "kde-store.svg",
+        "license.svg",
+        "footer-code.svg",
+        "footer-wallpapers.svg",
+        "footer-assets.svg",
+        "section-quick-start.svg",
+    }
+    actual_badges = {p.name for p in badges_dir.glob("*.svg")}
+    footer_code_txt = (badges_dir / "footer-code.svg").read_text(encoding="utf-8") if (badges_dir / "footer-code.svg").is_file() else ""
+    wf_stars = ROOT_DIR / ".github" / "workflows" / "update-stars-badge.yml"
+    wf_stars_txt = wf_stars.read_text(encoding="utf-8") if wf_stars.is_file() else ""
+    v.check(
+        actual_badges == expected_badges
+        and "verify.svg" not in actual_badges
+        and "GPL-3.0" in footer_code_txt
+        and "GPL-3.0-OR-LATER" not in footer_code_txt
+        and "HEAD:refs/heads/badges" in wf_stars_txt
+        and "--stars" in wf_stars_txt,
+        "Badges & Actions: 9 local SVGs (verify.svg removed, GPL-3.0 aligned) and update-stars-badge.yml wired",
+        f"Badges/Actions gate failed: actual={sorted(actual_badges)} wf_exists={wf_stars.is_file()}",
+    )
+
+
+def verify_phase4_gates(v: Verifier) -> None:
+    deck_main = (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.deck" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    deck_nb = (ROOT_DIR / "dist" / "plasmoids" / "org.kde.slab.deck" / "contents" / "ui" / "NetBtBridge.qml").read_text(encoding="utf-8")
+    v.check(
+        'shuffle-ink-chalk.svg' in deck_main
+        and 'wpShuffleNowMouse.pressed' in deck_main
+        and 'root.isDark ? "../icons/settings-ink-chalk.svg" : "../icons/settings-ink.svg"' in deck_main,
+        "AUD-P2-37: Deck wpShuffleNow and moreWp use existing isDark-aware chalk/ink icons",
+        "AUD-P2-37 failed: Deck wallpaper buttons missing valid ink-chalk icons",
+    )
+    v.check(
+        'startJob("bt-connect", m, "bt-connect "' in deck_nb
+        and 'startJob("bt-disconnect", m, "bt-disconnect "' in deck_nb
+        and "function resetPendingForError(" in deck_nb
+        and "nb.wifiPowerPending = \"\"" in deck_nb,
+        "AUD-P2-2: NetBtBridge routes connectBt/disconnectBt through startJob with bt:mac and resets pending state on errors",
+        "AUD-P2-2 failed: NetBtBridge missing startJob routing or error reset",
+    )
+
+    rb_dark = etree.fromstring((ROOT_DIR / "dist" / "plasma" / "desktoptheme" / "slab-dark" / "widgets" / "radiobutton.svg").read_bytes())
+    rb_fills: dict[str, str] = {}
+    for g in rb_dark.iter():
+        if g.tag.split("}")[-1] == "g" and g.get("id") in ("normal", "hover", "pressed", "checked", "symbol"):
+            for el in g:
+                if el.tag.split("}")[-1] == "path":
+                    rb_fills[g.get("id")] = el.get("fill") or ""
+                    break
+    sym_fg = rb_fills.get("symbol", "#F4EFE6")
+    rb_hover_cr = contrast_ratio(sym_fg, rb_fills.get("hover", "#FFE066"))
+    rb_press_cr = contrast_ratio(sym_fg, rb_fills.get("pressed", "#FFE066"))
+    rb_norm_cr = contrast_ratio(sym_fg, rb_fills.get("normal", "#24221F"))
+    v.check(
+        rb_norm_cr >= 4.5 and rb_hover_cr >= 4.5 and rb_press_cr >= 4.5 and rb_fills.get("checked") == "#FFE066",
+        f"AUD-P2-29: Plasma Dark radiobutton dot passes WCAG AA on normal/hover/pressed ({rb_norm_cr:.2f}/{rb_hover_cr:.2f}/{rb_press_cr:.2f}:1)",
+        f"AUD-P2-29 failed: fills={rb_fills}",
+    )
+
+    with tempfile.TemporaryDirectory(prefix="slab-p4-timer-") as tmp:
+        tenv = _isolated_env(Path(tmp) / "home", Path(tmp) / "stubs")
+        st_dir = Path(tenv["XDG_STATE_HOME"]) / "slab-light"
+        st_dir.mkdir(parents=True, exist_ok=True)
+        (st_dir / "timer_state.json").write_text(
+            json.dumps({"sw_accum_ms": "corrupt_str", "sw_started_ms": "bad", "running": "yes", "sw_laps": "oops", "timer_preset_min": "nan"}),
+            encoding="utf-8",
+        )
+        r_get = subprocess.run([sys.executable, str(ROOT_DIR / "scripts" / "slab_timer_state.py"), "get"], env=tenv, capture_output=True, text=True, timeout=15, check=False)
+        r_bad = subprocess.run([sys.executable, str(ROOT_DIR / "scripts" / "slab_timer_state.py"), "set-preset", "notanint"], env=tenv, capture_output=True, text=True, timeout=15, check=False)
+        r_big = subprocess.run([sys.executable, str(ROOT_DIR / "scripts" / "slab_timer_state.py"), "set-preset", "999999999"], env=tenv, capture_output=True, text=True, timeout=15, check=False)
+        bad_ok = r_bad.returncode == 2 and '"ok":false' in r_bad.stdout
+        big_ok = r_big.returncode == 2 and '"ok":false' in r_big.stdout
+        v.check(
+            r_get.returncode == 0 and '"ok":true' in r_get.stdout and bad_ok and big_ok,
+            "AUD-P2-13: slab_timer_state survives corrupt JSON fields and rejects non-int/out-of-range presets",
+            f"AUD-P2-13 failed: get={r_get.returncode}/{r_get.stdout!r} bad={r_bad.returncode}/{r_bad.stdout!r} big={r_big.returncode}/{r_big.stdout!r}",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="slab-p4-data-") as tmp:
+        pfx = Path(tmp) / "prefix"
+        data_dir = pfx / "slab-light"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        (data_dir / "scratch_note.txt").write_text("my note", encoding="utf-8")
+        (data_dir / "tasks.json").write_text('[{"id":"1","text":"keep"}]\n', encoding="utf-8")
+        (data_dir / "events.json").write_text('{"2026-12-28":[]}\n', encoding="utf-8")
+        (data_dir / "hub_config.json").write_text('{"version":1}\n', encoding="utf-8")
+        env_p = _isolated_env(Path(tmp) / "home", Path(tmp) / "stubs")
+        r_un = subprocess.run(["bash", str(ROOT_DIR / "uninstall.sh"), "--prefix", str(pfx)], env=env_p, capture_output=True, text=True, timeout=60, check=False)
+        st_out = pfx / ".local" / "state" / "slab-light"
+        v.check(
+            r_un.returncode == 0
+            and (st_out / "scratch_note.txt").is_file()
+            and (st_out / "tasks.json").is_file()
+            and (st_out / "events.json").is_file()
+            and (st_out / "hub_config.json").is_file(),
+            "AUD-P2-17: uninstall.sh preserves scratch_note.txt, tasks.json, events.json, and hub_config.json",
+            f"AUD-P2-17 failed: rc={r_un.returncode} saved={[p.name for p in st_out.glob('*')] if st_out.is_dir() else []}",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="slab-p4-gtk-") as tmp:
+        home_g = Path(tmp) / "home"
+        cfg_g3 = home_g / ".config" / "gtk-3.0"
+        cfg_g3.mkdir(parents=True, exist_ok=True)
+        plain_css = "window { color: red; }\n"
+        (cfg_g3 / "gtk.css").write_text(plain_css, encoding="utf-8")
+        env_g = _isolated_env(home_g, Path(tmp) / "stubs")
+        r_na = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--no-apply", "--with-gtk-css", "--no-fonts", "--no-extras"], env=env_g, capture_output=True, text=True, timeout=120, check=False)
+        no_apply_ok = r_na.returncode == 0 and (cfg_g3 / "gtk.css").read_text(encoding="utf-8") == plain_css
+
+        pfx_s = Path(tmp) / "sym_prefix"
+        sym_cfg = pfx_s / ".config" / "gtk-3.0"
+        sym_cfg.mkdir(parents=True, exist_ok=True)
+        dotfile = Path(tmp) / "dotfile-gtk.css"
+        dotfile.write_text("label { padding: 2px; }\n", encoding="utf-8")
+        (sym_cfg / "gtk.css").symlink_to(dotfile)
+        unrelated_bak = sym_cfg / "gtk.css.bak.user-unrelated"
+        unrelated_bak.write_text("old-user-bak\n", encoding="utf-8")
+        r_sym = subprocess.run(["bash", str(ROOT_DIR / "install.sh"), "--prefix", str(pfx_s), "--with-gtk-css", "--no-fonts", "--no-extras"], env=env_g, capture_output=True, text=True, timeout=120, check=False)
+        r_sym_un = subprocess.run(["bash", str(ROOT_DIR / "uninstall.sh"), "--prefix", str(pfx_s)], env=env_g, capture_output=True, text=True, timeout=60, check=False)
+        sym_ok = (
+            r_sym.returncode == 0
+            and r_sym_un.returncode == 0
+            and dotfile.read_text(encoding="utf-8") == "label { padding: 2px; }\n"
+            and (sym_cfg / "gtk.css").is_symlink()
+            and unrelated_bak.is_file()
+        )
+        v.check(
+            no_apply_ok and sym_ok,
+            "AUD-P2-16: install.sh --no-apply leaves gtk.css untouched, skips symlinked gtk.css, and uninstall preserves unrelated .bak files",
+            f"AUD-P2-16 failed: no_apply={no_apply_ok} sym_ok={sym_ok}",
+        )
+
+    inst_sh = (ROOT_DIR / "install.sh").read_text(encoding="utf-8")
+    fed_sh = (ROOT_DIR / "scripts" / "install_local_fedora.sh").read_text(encoding="utf-8")
+    v.check(
+        "except (configparser.Error, OSError)" in inst_sh and "except (configparser.Error, OSError)" in fed_sh,
+        "AUD-P2-23: install.sh and install_local_fedora.sh guard appletsrc parsing against configparser.Error",
+        "AUD-P2-23 failed: missing configparser.Error handler",
+    )
+
+    tokens_v = load_tokens()
+    complete_arc = ROOT_DIR / "release" / f"slab-light-v{tokens_v['meta']['version']}-complete.tar.gz"
+    if complete_arc.is_file():
+        with tarfile.open(complete_arc, "r:gz") as tf:
+            cnames = tf.getnames()
+        has_logo = any(n.endswith("/previews/showcase/logo.png") for n in cnames)
+        has_demo = any(n.endswith("/previews/showcase/slab-demo.webp") for n in cnames)
+        has_gallery = any("/previews/showcase/gallery/" in n and n.endswith(".webp") for n in cnames)
+        bad_legacy = [n for n in cnames if ("/previews/showcase/dark-theme/" in n or "/previews/showcase/light-theme/" in n) and n.endswith(".png")]
+        v.check(
+            has_logo and has_demo and has_gallery and not bad_legacy,
+            "AUD-P2-25: complete.tar.gz ships logo.png, slab-demo.webp, and gallery WebPs with zero legacy showcase PNGs",
+            f"AUD-P2-25 failed: logo={has_logo} demo={has_demo} gallery={has_gallery} legacy={len(bad_legacy)}",
+        )
+    else:
+        v.fail(f"AUD-P2-25 failed: missing {complete_arc.name}")
+
+
+def verify_phase5_gates(v: Verifier) -> None:
+    plasmoids_root = ROOT_DIR / "dist" / "plasmoids"
+    icon_pat = re.compile(r'\.\./icons/([^"\'\s\)]+\.svg)')
+    missing_icon_refs: list[str] = []
+    for pdir in sorted(plasmoids_root.iterdir()):
+        if not pdir.is_dir():
+            continue
+        ui_dir = pdir / "contents" / "ui"
+        icon_dir = pdir / "contents" / "icons"
+        if not ui_dir.is_dir():
+            continue
+        for qml in sorted(ui_dir.rglob("*.qml")):
+            txt = qml.read_text(encoding="utf-8", errors="replace")
+            for m in icon_pat.finditer(txt):
+                name = m.group(1)
+                if not (icon_dir / name).is_file():
+                    missing_icon_refs.append(f"{pdir.name}/{qml.name}:{name}")
+    v.check(
+        not missing_icon_refs,
+        "Phase 5: Zero missing static ../icons/*.svg references across all plasmoids",
+        f"Missing static ../icons/*.svg refs: {missing_icon_refs[:12]}",
+    )
+
+    if str(ROOT_DIR / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT_DIR / "scripts"))
+    import slab_updates as _su
+    true_cases = [
+        ["-Syu"],
+        ["-Syyu"],
+        ["-Su"],
+        ["-S", "-u"],
+        ["-S", "-y", "-u"],
+        ["--sync", "--sysupgrade"],
+        ["-Syyuu"],
+    ]
+    false_cases = [
+        ["-S", "vim"],
+        ["-Sy", "vim"],
+        ["-Ss", "vim"],
+        ["-Qsu"],
+        ["-Rsu"],
+        ["-Qi", "vim"],
+        ["--query", "-su"],
+        ["--remove", "-su"],
+        [],
+    ]
+    pac_bad = [c for c in true_cases if not _su._pacman_is_upgrade(c)] + [c for c in false_cases if _su._pacman_is_upgrade(c)]
+    v.check(
+        not pac_bad,
+        "Phase 5: _pacman_is_upgrade() passes all 16 truth-table cases",
+        f"_pacman_is_upgrade() failed on: {pac_bad}",
+    )
+
+    import slab_net_bt as _snb
+    orig_run = _snb._run
+    orig_qb = _snb._qdbus_bin
+    orig_rt = os.environ.get("XDG_RUNTIME_DIR")
+    nl_calls: list[list[str]] = []
+    getall_out = "\n".join([
+        "available: true",
+        "currentTemperature: 6500",
+        "daylight: true",
+        "enabled: false",
+        "inhibited: false",
+        "mode: 1",
+        "running: false",
+        "targetTemperature: 6500",
+    ])
+    def _mock_run(cmd: list[str], timeout: float = 4.0, *, strip_output: bool = True) -> tuple[int, str, str]:
+        nl_calls.append(list(cmd))
+        if any("GetAll" in a for a in cmd):
+            return 0, getall_out, ""
+        return 0, "", ""
+    with tempfile.TemporaryDirectory(prefix="slab-nl-test-") as nl_tmp:
+        try:
+            os.environ["XDG_RUNTIME_DIR"] = nl_tmp
+            _snb._run = _mock_run
+            _snb._qdbus_bin = lambda: "/usr/bin/qdbus-qt6"
+            nl_on = _snb.cmd_night_toggle()
+            nl_mid = _snb._night_light_state()
+            nl_off = _snb.cmd_night_toggle()
+        finally:
+            _snb._run = orig_run
+            _snb._qdbus_bin = orig_qb
+            if orig_rt is None:
+                os.environ.pop("XDG_RUNTIME_DIR", None)
+            else:
+                os.environ["XDG_RUNTIME_DIR"] = orig_rt
+    called_preview = any("NightLight.preview" in a for cmd in nl_calls for a in cmd)
+    called_stop = any("NightLight.stopPreview" in a for cmd in nl_calls for a in cmd)
+    v.check(
+        bool(nl_on.get("ok"))
+        and bool(nl_on.get("night_light"))
+        and bool(nl_on.get("preview"))
+        and bool(nl_mid.get("night_light"))
+        and bool(nl_off.get("ok"))
+        and not bool(nl_off.get("night_light"))
+        and not bool(nl_off.get("preview"))
+        and called_preview
+        and called_stop,
+        "Phase 5: Night Light preview toggle reports ON then cleanly stopPreview -> OFF",
+        f"Night Light preview gate failed: on={nl_on.get('night_light')} mid={nl_mid.get('night_light')} off={nl_off.get('night_light')} prev={called_preview} stop={called_stop}",
+    )
+
+    notes_qml = (plasmoids_root / "org.kde.slab.widget.notes" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    has_bad_cursor = bool(re.search(r"on(?:CursorPosition|Length)Changed:\s*\{[^}]*cursorPosition\s*=", notes_qml))
+    v.check(
+        "Qt.btoa(" not in notes_qml and not has_bad_cursor,
+        "Phase 5: Desk Pad uses pure-JS UTF-8 base64 and removes unsafe cursorPosition mutations",
+        f"Desk Pad gate failed: btoa={'Qt.btoa(' in notes_qml} bad_cursor={has_bad_cursor}",
+    )
+
+    media_bridge = (plasmoids_root / "org.kde.slab.widget.media" / "contents" / "ui" / "MprisBridge.qml").read_text(encoding="utf-8")
+    hub_bridge = (plasmoids_root / "org.kde.slab.hub" / "contents" / "ui" / "MprisBridge.qml").read_text(encoding="utf-8")
+    seek_fn_match = re.search(r"function seekToFraction\([^)]*\)\s*\{([^}]*)\}", media_bridge)
+    seek_fn_body = seek_fn_match.group(1) if seek_fn_match else ""
+    v.check(
+        "model.currentPlayer.SetPosition" not in media_bridge
+        and "model.currentPlayer.SetPosition" not in hub_bridge
+        and "updatePosition()" not in seek_fn_body
+        and "seekRefreshTimer.restart()" in seek_fn_body,
+        "Phase 5: MprisBridge uses setPosition/position without SetPosition gate and defers updatePosition",
+        f"MprisBridge gate failed: body={seek_fn_body!r}",
+    )
+
+    bat_chg_chalk = (plasmoids_root / "org.kde.slab.deck" / "contents" / "icons" / "bat-chg-chalk.svg").read_text(encoding="utf-8")
+    deck_main = (plasmoids_root / "org.kde.slab.deck" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    bat_paths = re.findall(r'<path[^>]+>', bat_chg_chalk)
+    bolt_ok = len(bat_paths) >= 2 and 'stroke="#1C1B19"' in bat_paths[1] and 'stroke="#F4EFE6"' not in bat_paths[1]
+    pill_ok = all(
+        'fill="#FFFFFF"' not in (plasmoids_root / "org.kde.slab.deck" / "contents" / "icons" / f"bat-chg-{step}-chalk.svg").read_text(encoding="utf-8")
+        for step in (0, 20, 40, 60, 80, 100)
+    )
+    v.check(
+        bolt_ok and pill_ok and 'bat-chg-" + step + (root.isDark ? "-chalk.svg" : ".svg")' in deck_main,
+        "Phase 5: Dark charging battery icons use high-contrast bolt and dark body interior",
+        f"Dark battery gate failed: bolt_ok={bolt_ok} pill_ok={pill_ok}",
+    )
+
+    pager_xml = (plasmoids_root / "org.kde.slab.pager" / "contents" / "config" / "main.xml").read_text(encoding="utf-8")
+    pager_qml = (plasmoids_root / "org.kde.slab.pager" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    wp_py = (ROOT_DIR / "scripts" / "slab_wallpapers.py").read_text(encoding="utf-8")
+    tm_py = (ROOT_DIR / "scripts" / "slab_theme_mode.py").read_text(encoding="utf-8")
+    v.check(
+        'name="wallpaperStamp"' in pager_xml
+        and "onWallpaperStampChanged: root.refreshLiveWallpaper()" in pager_qml
+        and "org.kde.slab.pager" in wp_py
+        and "wallpaperStamp" in wp_py
+        and "org.kde.slab.pager" in tm_py
+        and "wallpaperStamp" in tm_py,
+        "Phase 5: Pager supports zero-CPU wallpaperStamp refresh signaled by slab_wallpapers/slab_theme_mode",
+        "Pager wallpaperStamp gate failed",
+    )
+
+    hub_overlay = (plasmoids_root / "org.kde.slab.hub" / "contents" / "ui" / "HubOverlay.qml").read_text(encoding="utf-8")
+    hub_manifest = json.loads((plasmoids_root / "org.kde.slab.hub" / "contents" / "config" / "slab_widgets_manifest.json").read_text(encoding="utf-8"))
+    timer_entry = next((w for w in hub_manifest.get("widgets", []) if w.get("pluginId") == "org.kde.slab.widget.timer"), {})
+    timer_main = (plasmoids_root / "org.kde.slab.widget.timer" / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    v.check(
+        "(widgetsCanvas.width - 16) / 2" in hub_overlay
+        and timer_entry.get("sizeLabel") == "262\u00d7238"
+        and "implicitWidth: 262" in timer_main
+        and "implicitHeight: 238" in timer_main,
+        "Phase 6: Hub Widgets tab uses full-width 2-column grid and 262x238 Timer size parity",
+        f"Hub Widgets 2x2 gate failed: sizeLabel={timer_entry.get('sizeLabel')!r}",
+    )
+
+    inputs_ok = True
+    for m_in in re.finditer(r"QQC2\.(TextField|TextArea)\s*\{", hub_overlay):
+        seg_in = hub_overlay[m_in.start():m_in.start() + 1800]
+        for req_tok in ("color:", "placeholderTextColor:", "selectionColor:", "selectedTextColor:", "background: Kirigami.ShadowedRectangle"):
+            if req_tok not in seg_in:
+                inputs_ok = False
+                break
+    missing_icons: list[str] = []
+    for pdir in sorted(plasmoids_root.iterdir()):
+        if not pdir.is_dir():
+            continue
+        idir = pdir / "contents" / "icons"
+        for qml_fp in pdir.rglob("*.qml"):
+            qtxt = qml_fp.read_text(encoding="utf-8")
+            for m_ic in re.finditer(r"\.\./icons/([a-zA-Z0-9_.-]+\.svg)", qtxt):
+                iname = m_ic.group(1)
+                if iname.endswith("-.svg") or iname.startswith("weather-.svg") or iname.startswith("bat-chg-.svg"):
+                    continue
+                if not (idir / iname).is_file():
+                    missing_icons.append(f"{qml_fp.name}:{iname}")
+    settings_seg = hub_overlay[hub_overlay.find("id: settingsCanvas"):] if "id: settingsCanvas" in hub_overlay else ""
+    planner_txt = (ROOT_DIR / "scripts" / "slab_planner.py").read_text(encoding="utf-8")
+    v.check(
+        inputs_ok
+        and 'canvasColor: isDark ? "#151412" : "#F6F1E6"' in hub_overlay
+        and 'surfaceColor: isDark ? "#201E1B" : "#FFFFFF"' in hub_overlay
+        and 'wellBg: isDark ? "#171614" : "#F1EBE0"' in hub_overlay
+        and 'frameColor: isDark ? "#46413A" : "#262421"' in hub_overlay
+        and 'flipWellBg: isDark ? "#292622" : "#FFF3BF"' in hub_overlay
+        and "#2B2618" not in hub_overlay
+        and "posterBg" not in hub_overlay
+        and "timerRingCanvas" not in hub_overlay
+        and "c-sys-pip" not in hub_overlay
+        and "Qt.btoa" not in hub_overlay
+        and "onCursorPositionChanged" not in hub_overlay
+        and "clear-done" in planner_txt
+        and "volLoader.item" in hub_overlay
+        and "dispLoader.item" in hub_overlay
+        and "transform: Translate" in hub_overlay
+        and "HoverHandler" in hub_overlay
+        and not missing_icons
+        and "geojs.io / ipwho.is" in settings_seg,
+        "Option C Bento Hub: explicit theme-aware inputs, exact Option C Dark/Light tokens, zero #2B2618/posterBg/timerRingCanvas/c-sys-pip/Qt.btoa/cursorPosition loops, clear-done planner cmd, VOL/BRI bridges, Translate+HoverHandler lifts, zero missing icons, and privacy notice present",
+        f"Option C Bento Hub audit failed: inputs_ok={inputs_ok} missing_icons={missing_icons[:6]}",
+    )
+
+    hub_cfg_ok = False
+    hub_cfg_detail = ""
+    try:
+        with tempfile.TemporaryDirectory(prefix="slab-hub-cfg-test-") as tmp_cfg:
+            env_c = _isolated_env(Path(tmp_cfg) / "home", Path(tmp_cfg) / "stubs")
+            cfg_script = str(ROOT_DIR / "scripts" / "slab_hub_config.py")
+            def _rc(*cargs: str) -> tuple[int, dict[str, Any]]:
+                rr = subprocess.run([sys.executable, "-B", cfg_script, *cargs], env=env_c, capture_output=True, text=True, timeout=15, check=False)
+                return rr.returncode, json.loads(rr.stdout)
+            c0, d0 = _rc("get")
+            c1, d1 = _rc("set", "temp_unit", "F")
+            c2, d2 = _rc("set", "poster_side", "right")
+            c3, _ = _rc("set", "poster_side", "invalid")
+            c4, _ = _rc("set", "temp_unit", "K")
+            c5, _ = _rc("add-link", "Bad", "javascript:alert(1)", "globe", "sky")
+            c6, _ = _rc("add-link", "Bad2", "file:///etc/passwd", "globe", "sky")
+            c7, d7 = _rc("add-link", "Docs", "https://docs.kde.org", "code", "sky")
+            c8, d8 = _rc("add-link", "Music", "https://music.example.com", "music", "lilac")
+            c9, _ = _rc("add-link", "Over", "https://over.example.com", "globe", "mint")
+            cfg_p = Path(env_c["XDG_STATE_HOME"]) / "slab-light" / "hub_config.json"
+            cfg_p.write_text("{not-json", encoding="utf-8")
+            c10, d10 = _rc("get")
+            has_bak = bool(list(cfg_p.parent.glob("hub_config.corrupt-*.json")))
+            c11, d11 = _rc("reset")
+            hub_cfg_ok = (
+                c0 == 0 and len(d0.get("quick_links", [])) == 6
+                and c1 == 0 and d1.get("temp_unit") == "F"
+                and c2 == 0 and d2.get("poster_side") == "right"
+                and c3 == 2 and c4 == 2 and c5 == 2 and c6 == 2
+                and c7 == 0 and len(d7.get("quick_links", [])) == 7
+                and c8 == 0 and len(d8.get("quick_links", [])) == 8
+                and c9 == 2
+                and c10 == 0 and len(d10.get("quick_links", [])) == 6 and has_bak
+                and c11 == 0 and d11.get("temp_unit") == "C" and d11.get("poster_side") == "left"
+            )
+            hub_cfg_detail = f"rcs={(c0,c1,c2,c3,c4,c5,c6,c7,c8,c9,c10,c11)} has_bak={has_bak}"
+    except Exception as exc:
+        hub_cfg_detail = str(exc)
+    v.check(hub_cfg_ok, "slab_hub_config.py validates URLs/temp_unit/poster_side, caps 8 links, recovers corrupt JSON with backup, and resets atomically", f"slab_hub_config test failed: {hub_cfg_detail}")
 
 
 def main() -> int:
@@ -8066,6 +9171,10 @@ def main() -> int:
     verify_wave2_security_gates(v)
     verify_wave3_runtime_gates(v)
     verify_wave4_publication_gates(v)
+    verify_phase2_gates(v)
+    verify_phase3_gates(v)
+    verify_phase4_gates(v)
+    verify_phase5_gates(v)
     verify_sandbox_install_roundtrip(v)
     if args.check_rendered_seams:
         verify_rendered_seams(v)

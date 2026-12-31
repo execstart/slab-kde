@@ -30,16 +30,20 @@ Item {
     readonly property string uiFont: "Plus Jakarta Sans"
     readonly property string monoFont: "JetBrains Mono"
     readonly property string inkColor: "#1C1B19"
+    readonly property string frameColor: "#1C1B19"
+    readonly property string shadowColor: "#1C1B19"
     readonly property string mutedColor: "#4E4942"
     readonly property string canvasColor: "#FBF7F0"
     readonly property string surfaceColor: "#FFFFFF"
     readonly property string marigoldColor: "#FFE066"
     readonly property string tintYellow: "#FFF3BF"
     readonly property string selectionSoft: "#FFF3BF"
+    readonly property string unlockHoverColor: uiRoot.selectionSoft
     readonly property string dangerColor: "#FF8080"
+    readonly property string dangerHoverColor: uiRoot.dangerColor
     readonly property string coralColor: "#FF9E8A"
     readonly property string tintCoral: "#FF9E8A"
-    readonly property string errorTextCol: "#A82424"
+    readonly property string errorTextCol: "#1C1B19"
     readonly property string placeholderColor: "#666057"
 
     readonly property var authObj: typeof authenticator !== "undefined" ? authenticator : null
@@ -262,7 +266,7 @@ Item {
                     width: 68
                     height: 58
                     radius: 10
-                    color: uiRoot.inkColor
+                    color: uiRoot.shadowColor
                 }
                 Rectangle {
                     width: 68
@@ -270,7 +274,7 @@ Item {
                     radius: 10
                     color: uiRoot.marigoldColor
                     border.width: 2
-                    border.color: uiRoot.inkColor
+                    border.color: uiRoot.frameColor
                     Text {
                         anchors.centerIn: parent
                         text: uiRoot.clockHour
@@ -303,7 +307,7 @@ Item {
                     width: 68
                     height: 58
                     radius: 10
-                    color: uiRoot.inkColor
+                    color: uiRoot.shadowColor
                 }
                 Rectangle {
                     width: 68
@@ -311,7 +315,7 @@ Item {
                     radius: 10
                     color: uiRoot.marigoldColor
                     border.width: 2
-                    border.color: uiRoot.inkColor
+                    border.color: uiRoot.frameColor
                     Text {
                         anchors.centerIn: parent
                         text: uiRoot.clockMinute
@@ -325,51 +329,84 @@ Item {
             }
 
             Item {
-                width: 99
+                readonly property int calW: Math.max(96, Math.ceil(Math.max(lockWeekdayTxt.implicitWidth, lockMonthDayTxt.implicitWidth) + 24))
+                width: calW + 3
                 height: 61
                 Rectangle {
                     x: 3
                     y: 3
-                    width: 96
+                    width: parent.calW
                     height: 58
                     radius: 10
-                    color: uiRoot.inkColor
+                    color: uiRoot.shadowColor
                 }
                 Rectangle {
-                    width: 96
+                    width: parent.calW
                     height: 58
                     radius: 10
                     color: uiRoot.surfaceColor
-                    border.width: 2
-                    border.color: uiRoot.inkColor
                     clip: true
 
                     Rectangle {
+                        x: 0
+                        y: 0
                         width: parent.width
                         height: 22
+                        radius: 10
                         color: uiRoot.coralColor
-                        border.width: 2
-                        border.color: uiRoot.inkColor
-                        Text {
-                            anchors.centerIn: parent
-                            text: uiRoot.clockWeekday.slice(0, 6)
-                            color: "#1C1B19"
-                            font.family: uiRoot.monoFont
-                            font.pixelSize: 10
-                            font.bold: true
-                            renderType: Text.NativeRendering
-                        }
+                    }
+
+                    Rectangle {
+                        x: 0
+                        y: 12
+                        width: parent.width
+                        height: 10
+                        color: uiRoot.coralColor
+                    }
+
+                    Rectangle {
+                        x: 0
+                        y: 22
+                        width: parent.width
+                        height: 2
+                        color: uiRoot.frameColor
                     }
 
                     Text {
+                        id: lockWeekdayTxt
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 28
+                        y: 2
+                        height: 20
+                        verticalAlignment: Text.AlignVCenter
+                        text: uiRoot.clockWeekday
+                        color: "#1C1B19"
+                        font.family: uiRoot.monoFont
+                        font.pixelSize: 10
+                        font.bold: true
+                        renderType: Text.NativeRendering
+                    }
+
+                    Text {
+                        id: lockMonthDayTxt
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 24
+                        height: 32
+                        verticalAlignment: Text.AlignVCenter
                         text: uiRoot.clockMonthDay
                         color: uiRoot.inkColor
                         font.family: uiRoot.monoFont
                         font.pixelSize: 13
                         font.bold: true
                         renderType: Text.NativeRendering
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 10
+                        color: "transparent"
+                        border.width: 2
+                        border.color: uiRoot.frameColor
+                        z: 2
                     }
                 }
             }
@@ -392,7 +429,7 @@ Item {
                 width: 360
                 height: loginCard.height
                 radius: 14
-                color: uiRoot.inkColor
+                color: uiRoot.shadowColor
             }
 
             Rectangle {
@@ -402,7 +439,7 @@ Item {
                 radius: 14
                 color: uiRoot.canvasColor
                 border.width: 2
-                border.color: uiRoot.inkColor
+                border.color: uiRoot.frameColor
 
                 Column {
                     id: cardCol
@@ -418,7 +455,7 @@ Item {
                         radius: 14
                         color: uiRoot.tintYellow
                         border.width: 2
-                        border.color: uiRoot.inkColor
+                        border.color: uiRoot.frameColor
                         clip: true
 
                         Text {
@@ -470,7 +507,7 @@ Item {
                         radius: 6
                         color: uiRoot.marigoldColor
                         border.width: 1.5
-                        border.color: uiRoot.inkColor
+                        border.color: "#1C1B19"
 
                         Row {
                             id: capsRow
@@ -485,7 +522,7 @@ Item {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "CAPS LOCK ON"
-                                color: uiRoot.inkColor
+                                color: "#1C1B19"
                                 font.family: uiRoot.monoFont
                                 font.pixelSize: 10
                                 font.bold: true
@@ -501,7 +538,7 @@ Item {
                         radius: 8
                         color: uiRoot.surfaceColor
                         border.width: 2
-                        border.color: uiRoot.inkColor
+                        border.color: uiRoot.frameColor
 
                         Image {
                             id: lockIcon
@@ -523,7 +560,7 @@ Item {
                             verticalAlignment: TextInput.AlignVCenter
                             color: uiRoot.inkColor
                             selectionColor: uiRoot.marigoldColor
-                            selectedTextColor: uiRoot.inkColor
+                            selectedTextColor: "#1C1B19"
                             font.family: uiRoot.uiFont
                             font.pixelSize: 13
                             echoMode: uiRoot.showPassword ? TextInput.Normal : TextInput.Password
@@ -601,7 +638,7 @@ Item {
                             width: 312
                             height: 40
                             radius: 8
-                            color: uiRoot.inkColor
+                            color: uiRoot.shadowColor
                         }
 
                         Rectangle {
@@ -611,9 +648,9 @@ Item {
                             width: 312
                             height: 40
                             radius: 8
-                            color: unlockMouse.pressed ? uiRoot.marigoldColor : (unlockMouse.containsMouse && !uiRoot.authBusy ? uiRoot.selectionSoft : uiRoot.marigoldColor)
+                            color: unlockMouse.pressed ? uiRoot.marigoldColor : (unlockMouse.containsMouse && !uiRoot.authBusy ? uiRoot.unlockHoverColor : uiRoot.marigoldColor)
                             border.width: 2
-                            border.color: uiRoot.inkColor
+                            border.color: uiRoot.frameColor
                             Behavior on x {
                                 NumberAnimation {
                                     duration: unlockMouse.pressed ? 55 : 130
@@ -658,7 +695,7 @@ Item {
                         radius: 8
                         color: uiRoot.tintCoral
                         border.width: 1.5
-                        border.color: uiRoot.coralColor
+                        border.color: "#1C1B19"
 
                         Text {
                             id: errorLbl
@@ -683,7 +720,7 @@ Item {
                         radius: 8
                         color: uiRoot.tintYellow
                         border.width: 1.5
-                        border.color: uiRoot.inkColor
+                        border.color: "#1C1B19"
 
                         Text {
                             id: infoLbl
@@ -693,7 +730,7 @@ Item {
                             verticalAlignment: Text.AlignVCenter
                             wrapMode: Text.Wrap
                             text: uiRoot.infoMessageText
-                            color: uiRoot.inkColor
+                            color: "#1C1B19"
                             font.family: uiRoot.uiFont
                             font.pixelSize: 11
                             font.bold: true
@@ -733,7 +770,7 @@ Item {
                         width: 106
                         height: 36
                         radius: 8
-                        color: uiRoot.inkColor
+                        color: uiRoot.shadowColor
                     }
 
                     Rectangle {
@@ -744,10 +781,10 @@ Item {
                         height: 36
                         radius: 8
                         color: pwrMouse.containsMouse
-                            ? (modelData.action === "shutdown" ? uiRoot.dangerColor : uiRoot.selectionSoft)
+                            ? (modelData.action === "shutdown" ? uiRoot.dangerHoverColor : uiRoot.selectionSoft)
                             : uiRoot.surfaceColor
                         border.width: 2
-                        border.color: uiRoot.inkColor
+                        border.color: uiRoot.frameColor
                         Behavior on x {
                             NumberAnimation {
                                 duration: pwrMouse.pressed ? 55 : 130

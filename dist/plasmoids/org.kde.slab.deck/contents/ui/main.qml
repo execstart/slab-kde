@@ -30,7 +30,7 @@ PlasmoidItem {
     readonly property string inkColor: isDark ? "#F4EFE6" : "#1C1B19"
     readonly property string frameColor: isDark ? "#6E675C" : "#1C1B19"
     readonly property string shadowHardColor: isDark ? "#090908" : "#1C1B19"
-    readonly property string wifiOffHoverTint: "#36301C"
+    readonly property string wifiOffHoverTint: isDark ? "#36301C" : "#FFF3BF"
     readonly property string paperColor: isDark ? "#181715" : "#FBF7F0"
     readonly property string recessedColor: isDark ? "#141311" : "#F2ECE1"
     readonly property string surfaceColor: isDark ? "#24221F" : "#FFFFFF"
@@ -79,9 +79,9 @@ PlasmoidItem {
     property string wpCurrentId: ""
     property int pendingDeckPage: 0
     property bool hasPendingDeckPage: false
-    readonly property string wpScript: Qt.resolvedUrl("../scripts/slab_wallpapers.py").toString().replace("file://", "")
-    readonly property string themeModeScript: Qt.resolvedUrl("../scripts/slab_theme_mode.py").toString().replace("file://", "")
-    readonly property string updatesScript: Qt.resolvedUrl("../scripts/slab_updates.py").toString().replace("file://", "")
+    readonly property string wpScript: localPathFromUrl(Qt.resolvedUrl("../scripts/slab_wallpapers.py"))
+    readonly property string themeModeScript: localPathFromUrl(Qt.resolvedUrl("../scripts/slab_theme_mode.py"))
+    readonly property string updatesScript: localPathFromUrl(Qt.resolvedUrl("../scripts/slab_updates.py"))
 
     readonly property bool wifiAvailable: nbLoader.item ? Boolean(nbLoader.item.wifiAvailable) : false
     readonly property bool wifiOn: (wifiAvailable && nbLoader.item !== null) ? Boolean(nbLoader.item.wifiOn) : false
@@ -139,7 +139,7 @@ PlasmoidItem {
 
     Timer {
         id: openRefreshTimer
-        interval: 200
+        interval: 240
         repeat: false
         onTriggered: {
             if (root.expanded && nbLoader.item) {
@@ -180,8 +180,15 @@ PlasmoidItem {
             openTickTimer.stop()
             openSettleTimer.stop()
             openRefreshTimer.stop()
+            root.stopSubPageTimers()
             if (nbLoader.item) nbLoader.item.stopBtScan()
         }
+    }
+
+    onSubPageChanged: {
+        if (root.subPage !== 2) wifiOpenRefreshTimer.stop()
+        if (root.subPage !== 3) btOpenRefreshTimer.stop()
+        if (root.subPage !== 4) wpOpenRefreshTimer.stop()
     }
 
     Component.onCompleted: {
@@ -284,6 +291,16 @@ PlasmoidItem {
         execRunner.connectSource(cmd)
     }
 
+    function localPathFromUrl(rawUrl) {
+        var s = String(rawUrl || "")
+        if (s.indexOf("file://") === 0) s = s.substring(7)
+        try {
+            return decodeURIComponent(s)
+        } catch (e) {
+            return s
+        }
+    }
+
     function shellQuote(s) {
         return "'" + String(s || "").replace(/'/g, "'\\''") + "'"
     }
@@ -294,6 +311,8 @@ PlasmoidItem {
         connectedSources: []
         onNewData: function(sourceName, data) {
             var raw = (data && data["stdout"]) ? String(data["stdout"]).trim() : ""
+            var errRaw = (data && data["stderr"]) ? String(data["stderr"]).trim() : ""
+            var exitCode = (data && data["exit code"] !== undefined) ? Number(data["exit code"]) : 0
             root.wpLoading = false
             if (raw.length > 0) {
                 try {
@@ -306,7 +325,10 @@ PlasmoidItem {
                     if (obj.ok === true) root.wallpaperErr = ""
                     else if (obj.ok === false && !obj.cancelled) root.wallpaperErr = String(obj.error || "Wallpaper action failed")
                 } catch (e) {
+                    root.wallpaperErr = errRaw.length > 0 ? errRaw : "Invalid wallpaper helper response"
                 }
+            } else if (exitCode !== 0 || errRaw.length > 0) {
+                root.wallpaperErr = errRaw.length > 0 ? errRaw : ("Wallpaper helper exited with code " + exitCode)
             }
             disconnectSource(sourceName)
         }
@@ -318,13 +340,18 @@ PlasmoidItem {
         connectedSources: []
         onNewData: function(sourceName, data) {
             var raw = (data && data["stdout"]) ? String(data["stdout"]).trim() : ""
+            var errRaw = (data && data["stderr"]) ? String(data["stderr"]).trim() : ""
+            var exitCode = (data && data["exit code"] !== undefined) ? Number(data["exit code"]) : 0
             if (raw.length > 0) {
                 try {
                     var obj = JSON.parse(raw)
                     if (obj.ok === true) root.wallpaperErr = ""
                     else if (obj.ok === false) root.wallpaperErr = String(obj.error || "Wallpaper apply failed")
                 } catch (e) {
+                    root.wallpaperErr = errRaw.length > 0 ? errRaw : "Invalid wallpaper apply response"
                 }
+            } else if (exitCode !== 0 || errRaw.length > 0) {
+                root.wallpaperErr = errRaw.length > 0 ? errRaw : ("Wallpaper apply exited with code " + exitCode)
             }
             root.loadWallpapers()
             disconnectSource(sourceName)
@@ -346,6 +373,8 @@ PlasmoidItem {
         connectedSources: []
         onNewData: function(sourceName, data) {
             var raw = (data && data["stdout"]) ? String(data["stdout"]).trim() : ""
+            var errRaw = (data && data["stderr"]) ? String(data["stderr"]).trim() : ""
+            var exitCode = (data && data["exit code"] !== undefined) ? Number(data["exit code"]) : 0
             if (raw.length > 0) {
                 try {
                     var obj = JSON.parse(raw)
@@ -354,7 +383,10 @@ PlasmoidItem {
                     if (obj.ok === true) root.wallpaperErr = ""
                     else if (obj.ok === false && !obj.cancelled) root.wallpaperErr = String(obj.error || "Wallpaper action failed")
                 } catch (e) {
+                    root.wallpaperErr = errRaw.length > 0 ? errRaw : "Invalid wallpaper state response"
                 }
+            } else if (exitCode !== 0 || errRaw.length > 0) {
+                root.wallpaperErr = errRaw.length > 0 ? errRaw : ("Wallpaper action exited with code " + exitCode)
             }
             root.loadWallpapers()
             disconnectSource(sourceName)
@@ -440,22 +472,65 @@ PlasmoidItem {
         onTriggered: deckUpdatesProbe.connectSource("python3 " + root.shellQuote(root.updatesScript))
     }
 
+    Timer {
+        id: wifiOpenRefreshTimer
+        interval: 230
+        repeat: false
+        onTriggered: {
+            if (root.expanded && root.subPage === 2 && nbLoader.item) {
+                nbLoader.item.loadWifi(true)
+            }
+        }
+    }
+
+    Timer {
+        id: btOpenRefreshTimer
+        interval: 230
+        repeat: false
+        onTriggered: {
+            if (root.expanded && root.subPage === 3 && nbLoader.item) {
+                nbLoader.item.loadBt(Boolean(root.btOn))
+            }
+        }
+    }
+
+    Timer {
+        id: wpOpenRefreshTimer
+        interval: 230
+        repeat: false
+        onTriggered: {
+            if (root.expanded && root.subPage === 4) {
+                root.loadWallpapers()
+            }
+        }
+    }
+
+    function stopSubPageTimers() {
+        wifiOpenRefreshTimer.stop()
+        btOpenRefreshTimer.stop()
+        wpOpenRefreshTimer.stop()
+    }
+
     function openWifiSubPage() {
+        stopSubPageTimers()
         root.subPage = 2
-        if (nbLoader.item) nbLoader.item.loadWifi(true)
+        wifiOpenRefreshTimer.restart()
     }
 
     function openBtSubPage() {
+        stopSubPageTimers()
         root.subPage = 3
-        if (nbLoader.item) nbLoader.item.loadBt(Boolean(root.btOn))
+        btOpenRefreshTimer.restart()
     }
 
     function openWallpaperSubPage() {
+        stopSubPageTimers()
         root.subPage = 4
-        root.loadWallpapers()
+        wpOpenRefreshTimer.restart()
     }
 
     function openShortcutsSubPage() {
+        stopSubPageTimers()
         root.subPage = 5
     }
 
@@ -511,13 +586,13 @@ PlasmoidItem {
         if (kind === "phone") return root.isDark ? "../icons/bt-phone-chalk.svg" : "../icons/bt-phone.svg"
         if (kind === "input-mouse") return root.isDark ? "../icons/bt-mouse-chalk.svg" : "../icons/bt-mouse.svg"
         if (kind === "input-keyboard") return root.isDark ? "../icons/bt-keyboard-chalk.svg" : "../icons/bt-keyboard.svg"
-        return root.isDark ? "../icons/bt-ink-chalk.svg" : (root.isDark ? "../icons/bt-ink-chalk.svg" : (root.isDark ? "../icons/bt-ink-chalk.svg" : "../icons/bt-ink.svg"))
+        return root.isDark ? "../icons/bt-ink-chalk.svg" : "../icons/bt-ink.svg"
     }
 
     function volumeIconFile() {
-        if (root.volMuted || root.volVal <= 0) return "../icons/vol-muted.svg"
+        if (root.volMuted || root.volVal <= 0) return root.isDark ? "../icons/vol-muted-chalk.svg" : "../icons/vol-muted.svg"
         if (root.volVal <= 50) return root.isDark ? "../icons/vol-low-chalk.svg" : "../icons/vol-low.svg"
-        return root.isDark ? "../icons/vol-ink-chalk.svg" : (root.isDark ? "../icons/vol-ink-chalk.svg" : "../icons/vol-ink.svg")
+        return root.isDark ? "../icons/vol-ink-chalk.svg" : "../icons/vol-ink.svg"
     }
 
     function batteryIconFile() {
@@ -650,7 +725,7 @@ PlasmoidItem {
                         Layout.preferredWidth: 18
                         Layout.preferredHeight: 18
                         Layout.alignment: Qt.AlignVCenter
-                        source: Qt.resolvedUrl((root.isDark ? "../icons/bt-ink-chalk.svg" : (root.isDark ? "../icons/bt-ink-chalk.svg" : "../icons/bt-ink.svg")))
+                        source: Qt.resolvedUrl(root.isDark ? "../icons/bt-ink-chalk.svg" : "../icons/bt-ink.svg")
                     }
 
                     SlabIcon {
@@ -700,7 +775,7 @@ PlasmoidItem {
 
                         SlabIcon {
                             anchors.fill: parent
-                            source: Qt.resolvedUrl(root.dndOn ? (root.isDark ? "../icons/dnd-ink-chalk.svg" : (root.isDark ? "../icons/dnd-ink-chalk.svg" : "../icons/dnd-ink.svg")) : (root.isDark ? "../icons/notif-ink-chalk.svg" : (root.isDark ? "../icons/notif-ink-chalk.svg" : "../icons/notif-ink.svg")))
+                            source: Qt.resolvedUrl(root.dndOn ? (root.isDark ? "../icons/dnd-ink-chalk.svg" : "../icons/dnd-ink.svg") : (root.isDark ? "../icons/notif-ink-chalk.svg" : "../icons/notif-ink.svg"))
                         }
 
                         Kirigami.ShadowedRectangle {
@@ -715,7 +790,7 @@ PlasmoidItem {
                             anchors.topMargin: -1
                             color: root.dangerColor
                             border.color: bellZone.containsMouse ? root.peachHover : root.peachBg
-                            border.width: 1.5
+                            border.width: 1
                         }
                     }
                 }
@@ -812,29 +887,127 @@ PlasmoidItem {
             anchors.margins: 12
             opacity: 1.0
 
-            Row {
+            Item {
                 id: mainPager
-                readonly property int pageIndex: root.subPage <= 1 ? 0 : (root.subPage - 1)
-                width: deckAnimWrap.width * 5
-                height: deckAnimWrap.height
-                transform: Translate {
-                    x: -mainPager.pageIndex * deckAnimWrap.width
-                    Behavior on x {
-                        enabled: root.expanded && !root.opening
-                        NumberAnimation {
-                            duration: 160
-                            easing.type: Easing.OutQuint
+                x: -2
+                y: -2
+                width: deckAnimWrap.width + 4
+                height: deckAnimWrap.height + 4
+                clip: true
+
+                readonly property int targetSlot: root.subPage <= 1 ? 0 : (root.subPage - 1)
+                readonly property int slideDist: deckAnimWrap.width + 16
+                property int activeSlot: targetSlot
+                property int leavingSlot: -1
+                property real activeOffset: 0
+                property real leavingOffset: 0
+
+                ParallelAnimation {
+                    id: pageSlideAnim
+                    NumberAnimation {
+                        id: pageInAnim
+                        target: mainPager
+                        property: "activeOffset"
+                        to: 0
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        id: pageOutAnim
+                        target: mainPager
+                        property: "leavingOffset"
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
+                    onFinished: {
+                        mainPager.leavingSlot = -1
+                        mainPager.activeOffset = 0
+                        mainPager.leavingOffset = 0
+                    }
+                }
+
+                function snapToSlot(slot) {
+                    pageSlideAnim.stop()
+                    activeSlot = slot
+                    leavingSlot = -1
+                    activeOffset = 0
+                    leavingOffset = 0
+                }
+
+                function transitionToSlot(nextSlot) {
+                    if (!root.expanded || root.opening) {
+                        snapToSlot(nextSlot)
+                        return
+                    }
+                    if (nextSlot === activeSlot) {
+                        if (!pageSlideAnim.running) {
+                            activeOffset = 0
+                            leavingSlot = -1
+                        }
+                        return
+                    }
+                    var dir = nextSlot > activeSlot ? 1 : -1
+                    if (pageSlideAnim.running && nextSlot === leavingSlot) {
+                        var prevActive = activeSlot
+                        var prevActiveOff = activeOffset
+                        var prevLeavingOff = leavingOffset
+                        pageSlideAnim.stop()
+                        activeSlot = nextSlot
+                        leavingSlot = prevActive
+                        activeOffset = prevLeavingOff
+                        leavingOffset = prevActiveOff
+                        pageInAnim.from = activeOffset
+                        pageInAnim.to = 0
+                        pageOutAnim.from = leavingOffset
+                        pageOutAnim.to = -dir * slideDist
+                        var ratio = Math.max(0.25, Math.min(1.0, Math.abs(activeOffset) / Math.max(1, slideDist)))
+                        var remDur = Math.round((dir > 0 ? 220 : 200) * ratio)
+                        pageInAnim.duration = remDur
+                        pageOutAnim.duration = remDur
+                        pageSlideAnim.start()
+                        return
+                    }
+                    var oldSlot = activeSlot
+                    pageSlideAnim.stop()
+                    leavingSlot = oldSlot
+                    activeSlot = nextSlot
+                    activeOffset = dir * slideDist
+                    leavingOffset = 0
+                    pageInAnim.from = activeOffset
+                    pageInAnim.to = 0
+                    pageOutAnim.from = 0
+                    pageOutAnim.to = -dir * slideDist
+                    var fullDur = dir > 0 ? 220 : 200
+                    pageInAnim.duration = fullDur
+                    pageOutAnim.duration = fullDur
+                    pageSlideAnim.start()
+                }
+
+                onTargetSlotChanged: transitionToSlot(targetSlot)
+
+                Connections {
+                    target: root
+                    function onExpandedChanged() {
+                        if (!root.expanded || root.opening) {
+                            mainPager.snapToSlot(mainPager.targetSlot)
+                        }
+                    }
+                    function onOpeningChanged() {
+                        if (root.opening) {
+                            mainPager.snapToSlot(mainPager.targetSlot)
                         }
                     }
                 }
 
                 Item {
+                    x: 2
+                    y: 2
                     width: deckAnimWrap.width
                     height: deckAnimWrap.height
-                    opacity: root.subPage <= 1 ? 1.0 : 0.0
-                    Behavior on opacity {
-                        enabled: root.expanded && !root.opening
-                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                    visible: mainPager.activeSlot === 0 || mainPager.leavingSlot === 0
+                    enabled: mainPager.activeSlot === 0
+                    transform: Translate {
+                        x: mainPager.activeSlot === 0 ? mainPager.activeOffset : (mainPager.leavingSlot === 0 ? mainPager.leavingOffset : 0)
                     }
 
                     Column {
@@ -854,8 +1027,8 @@ PlasmoidItem {
                                 radius: root.rCard
                                 shadow.size: 0
                                 color: root.recessedColor
-                                border.color: root.frameColor
-                                border.width: 1.5
+                                border.color: "transparent"
+                                border.width: 0
 
                                 Item {
                                     anchors.fill: parent
@@ -873,7 +1046,7 @@ PlasmoidItem {
                                         shadow.size: 0
                                         color: root.yellowColor
                                         border.color: root.frameColor
-                                        border.width: 1.5
+                                        border.width: 2
                                         Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                                         Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                                     }
@@ -1074,7 +1247,7 @@ PlasmoidItem {
                                     shadowOffset: 0
                                     fillColor: root.batCharging ? root.tintMint : root.surfaceColor
                                     borderColor: root.frameColor
-                                    borderWidth: 1.5
+                                    borderWidth: 1
 
                                     Row {
                                         anchors.centerIn: parent
@@ -1088,7 +1261,7 @@ PlasmoidItem {
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: root.batVal + "%"
-                                            color: root.inkColor
+                                            color: root.batCharging ? root.cInkOnAccent : root.inkColor
                                             font.family: root.monoFont
                                             font.pixelSize: 10
                                             font.weight: Font.Bold
@@ -1162,7 +1335,7 @@ PlasmoidItem {
                                                     shadowOffset: 2
                                                     fillColor: root.wifiOn ? (wifiMainMouse.containsMouse ? root.yellowHoverTint : root.yellowColor) : (wifiMainMouse.containsMouse ? root.wifiOffHoverTint : root.surfaceColor)
                                                     borderColor: root.frameColor
-                                                    borderWidth: root.wifiOn ? 2 : 1.5
+                                                    borderWidth: root.wifiOn ? 2 : 1
                                                     pressed: wifiMainMouse.pressed
                                                     hovered: wifiMainMouse.containsMouse
                                                     z: (wifiMainMouse.containsMouse || wifiMainMouse.pressed) ? 2 : 0
@@ -1224,7 +1397,7 @@ PlasmoidItem {
                                                     shadowOffset: 2
                                                     fillColor: wifiArrMouse.containsMouse ? (root.wifiOn ? root.yellowHoverTint : root.wifiOffHoverTint) : (root.wifiOn ? root.yellowColor : root.surfaceColor)
                                                     borderColor: root.frameColor
-                                                    borderWidth: root.wifiOn ? 2 : 1.5
+                                                    borderWidth: root.wifiOn ? 2 : 1
                                                     pressed: wifiArrMouse.pressed
                                                     hovered: wifiArrMouse.containsMouse
                                                     z: (wifiArrMouse.containsMouse || wifiArrMouse.pressed) ? 2 : 0
@@ -1258,7 +1431,7 @@ PlasmoidItem {
                                                     shadowOffset: 2
                                                     fillColor: root.btOn ? (btMainMouse.containsMouse ? root.btOnHoverTint : root.skyColor) : (btMainMouse.containsMouse ? root.btOffHoverTint : root.surfaceColor)
                                                     borderColor: root.frameColor
-                                                    borderWidth: root.btOn ? 2 : 1.5
+                                                    borderWidth: root.btOn ? 2 : 1
                                                     pressed: btMainMouse.pressed
                                                     hovered: btMainMouse.containsMouse
                                                     z: (btMainMouse.containsMouse || btMainMouse.pressed) ? 2 : 0
@@ -1320,7 +1493,7 @@ PlasmoidItem {
                                                     shadowOffset: 2
                                                     fillColor: btArrMouse.containsMouse ? (root.btOn ? root.btOnHoverTint : root.btOffHoverTint) : (root.btOn ? root.skyColor : root.surfaceColor)
                                                     borderColor: root.frameColor
-                                                    borderWidth: root.btOn ? 2 : 1.5
+                                                    borderWidth: root.btOn ? 2 : 1
                                                     pressed: btArrMouse.pressed
                                                     hovered: btArrMouse.containsMouse
                                                     z: (btArrMouse.containsMouse || btArrMouse.pressed) ? 2 : 0
@@ -1355,7 +1528,7 @@ PlasmoidItem {
                                                 shadowOffset: 2
                                                 fillColor: root.nightLightOn ? (nightMouse.containsMouse ? root.lilacOnHoverTint : root.lilacColor) : (nightMouse.containsMouse ? root.lilacOffHoverTint : root.surfaceColor)
                                                 borderColor: root.frameColor
-                                                borderWidth: root.nightLightOn ? 2 : 1.5
+                                                borderWidth: root.nightLightOn ? 2 : 1
                                                 pressed: nightMouse.pressed
                                                 hovered: nightMouse.containsMouse
 
@@ -1409,7 +1582,7 @@ PlasmoidItem {
                                                 shadowOffset: 2
                                                 fillColor: root.dndOn ? (dndMouse.containsMouse ? root.mintOnHoverTint : root.mintColor) : (dndMouse.containsMouse ? root.mintOffHoverTint : root.surfaceColor)
                                                 borderColor: root.frameColor
-                                                borderWidth: root.dndOn ? 2 : 1.5
+                                                borderWidth: root.dndOn ? 2 : 1
                                                 pressed: dndMouse.pressed
                                                 hovered: dndMouse.containsMouse
 
@@ -1471,7 +1644,7 @@ PlasmoidItem {
                                                 shadowOffset: 2
                                                 fillColor: root.powerMode === "power-saver" ? (pwrModeMouse.containsMouse ? root.mintOnHoverTint : root.mintColor) : (root.powerMode === "performance" ? (pwrModeMouse.containsMouse ? root.coralOnHoverTint : root.coralColor) : (pwrModeMouse.containsMouse ? root.coralOffHoverTint : root.surfaceColor))
                                                 borderColor: root.frameColor
-                                                borderWidth: (root.powerMode === "power-saver" || root.powerMode === "performance") ? 2 : 1.5
+                                                borderWidth: (root.powerMode === "power-saver" || root.powerMode === "performance") ? 2 : 1
                                                 pressed: pwrModeMouse.pressed
                                                 hovered: pwrModeMouse.containsMouse
 
@@ -1525,7 +1698,7 @@ PlasmoidItem {
                                                 shadowOffset: 2
                                                 fillColor: shotMouse.containsMouse ? root.selectionSoft : root.surfaceColor
                                                 borderColor: root.frameColor
-                                                borderWidth: shotMouse.containsMouse ? 2 : 1.5
+                                                borderWidth: shotMouse.containsMouse ? 2 : 1
                                                 pressed: shotMouse.pressed
                                                 hovered: shotMouse.containsMouse
 
@@ -1583,7 +1756,7 @@ PlasmoidItem {
                                             shadowOffset: 0
                                             fillColor: root.surfaceColor
                                             borderColor: root.frameColor
-                                            borderWidth: 1.5
+                                            borderWidth: 1
 
                                             Column {
                                                 x: 13
@@ -1625,7 +1798,7 @@ PlasmoidItem {
                                                             shadow.size: 0
                                                             color: root.recessedColor
                                                             border.color: root.frameColor
-                                                            border.width: 1.5
+                                                            border.width: 1
 
                                                             Kirigami.ShadowedRectangle {
                                                                 x: 2
@@ -1717,7 +1890,7 @@ PlasmoidItem {
                                                             shadow.size: 0
                                                             color: root.recessedColor
                                                             border.color: root.frameColor
-                                                            border.width: 1.5
+                                                            border.width: 1
 
                                                             Kirigami.ShadowedRectangle {
                                                                 x: 2
@@ -1801,7 +1974,7 @@ PlasmoidItem {
                                                     shadowOffset: 2
                                                     fillColor: root.historyCount > 0 ? root.tintYellow : (smartFootMouse.containsMouse ? root.surfaceColor : root.recessedColor)
                                                     borderColor: root.frameColor
-                                                    borderWidth: 1.5
+                                                    borderWidth: 1
                                                     pressed: smartFootMouse.pressed
                                                     hovered: smartFootMouse.containsMouse
 
@@ -2047,7 +2220,7 @@ PlasmoidItem {
                                                 shadowOffset: 2
                                                 fillColor: inboxUpdMouse.containsMouse ? root.mintOnHoverTint : root.mintColor
                                                 borderColor: root.frameColor
-                                                borderWidth: 1.5
+                                                borderWidth: 1
                                                 pressed: inboxUpdMouse.pressed
                                                 hovered: inboxUpdMouse.containsMouse
                                                 Text {
@@ -2079,7 +2252,7 @@ PlasmoidItem {
                                                 shadowOffset: 2
                                                 fillColor: root.dndOn ? (inboxDndMouse.containsMouse ? root.mintOnHoverTint : root.mintColor) : (inboxDndMouse.containsMouse ? root.mintOffHoverTint : root.surfaceColor)
                                                 borderColor: root.frameColor
-                                                borderWidth: 1.5
+                                                borderWidth: 1
                                                 pressed: inboxDndMouse.pressed
                                                 hovered: inboxDndMouse.containsMouse
                                                 Row {
@@ -2120,7 +2293,7 @@ PlasmoidItem {
                                                 shadowOffset: root.historyCount > 0 ? 2 : 0
                                                 fillColor: root.historyCount > 0 ? (clearAllMouse.containsMouse ? root.coralColor : root.surfaceColor) : root.recessedColor
                                                 borderColor: root.frameColor
-                                                borderWidth: 1.5
+                                                borderWidth: 1
                                                 pressed: clearAllMouse.pressed
                                                 hovered: clearAllMouse.containsMouse
                                                 Text {
@@ -2241,7 +2414,7 @@ PlasmoidItem {
                                                                 shadowOffset: 2
                                                                 fillColor: nCloseMouse.containsMouse ? root.coralColor : root.recessedColor
                                                                 borderColor: root.frameColor
-                                                                borderWidth: 1.5
+                                                                borderWidth: 1
                                                                 pressed: nCloseMouse.pressed
                                                                 hovered: nCloseMouse.containsMouse
                                                                 SlabIcon {
@@ -2300,7 +2473,7 @@ PlasmoidItem {
                                                                     shadowOffset: 2
                                                                     fillColor: actBtnMouse.containsMouse ? root.selectionSoft : root.recessedColor
                                                                     borderColor: root.frameColor
-                                                                    borderWidth: 1.5
+                                                                    borderWidth: 1
                                                                     pressed: actBtnMouse.pressed
                                                                     hovered: actBtnMouse.containsMouse
                                                                     Text {
@@ -2340,7 +2513,7 @@ PlasmoidItem {
                                                 shadow.size: 0
                                                 color: root.recessedColor
                                                 border.color: root.dividerColor
-                                                border.width: 1.5
+                                                border.width: 1
 
                                                 Column {
                                                     anchors.centerIn: parent
@@ -2383,12 +2556,14 @@ PlasmoidItem {
                 }
 
                 Item {
+                    x: 2
+                    y: 2
                     width: deckAnimWrap.width
                     height: deckAnimWrap.height
-                    opacity: root.subPage === 2 ? 1.0 : 0.0
-                    Behavior on opacity {
-                        enabled: root.expanded && !root.opening
-                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                    visible: mainPager.activeSlot === 1 || mainPager.leavingSlot === 1
+                    enabled: mainPager.activeSlot === 1
+                    transform: Translate {
+                        x: mainPager.activeSlot === 1 ? mainPager.activeOffset : (mainPager.leavingSlot === 1 ? mainPager.leavingOffset : 0)
                     }
 
                     ColumnLayout {
@@ -2474,7 +2649,7 @@ PlasmoidItem {
                                     height: 24
                                     radius: 12
                                     shadow.size: 0
-                                    color: root.wifiOn ? (wToggleMouse.containsMouse ? root.yellowHoverTint : root.yellowColor) : (wToggleMouse.containsMouse ? root.selectionSoft : "#E6DFD3")
+                                    color: root.wifiOn ? (wToggleMouse.containsMouse ? root.yellowHoverTint : root.yellowColor) : (wToggleMouse.containsMouse ? root.selectionSoft : (root.isDark ? "#2F2C27" : "#E6DFD3"))
                                     border.color: root.frameColor
                                     border.width: 2
                                     Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
@@ -2488,7 +2663,7 @@ PlasmoidItem {
                                         shadow.size: 0
                                         color: root.surfaceColor
                                         border.color: root.frameColor
-                                        border.width: 1.5
+                                        border.width: 1
                                         Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                                     }
                                 }
@@ -2631,7 +2806,7 @@ PlasmoidItem {
                                                 shadowOffset: 2
                                                 fillColor: wifiRow.transKind !== "" ? root.recessedColor : (modelData.in_use ? (wActMouse.containsMouse ? root.selectionSoft : root.surfaceColor) : (wActMouse.containsMouse ? root.yellowHoverTint : root.yellowColor))
                                                 borderColor: root.frameColor
-                                                borderWidth: 1.5
+                                                borderWidth: 1
                                                 pressed: wActMouse.pressed
                                                 hovered: wActMouse.containsMouse
                                                 Text {
@@ -2677,10 +2852,10 @@ PlasmoidItem {
                                 shadow.size: 0
                                 color: root.recessedColor
                                 border.color: root.dividerColor
-                                border.width: 1.5
+                                border.width: 1
                                 Text {
                                     anchors.centerIn: parent
-                                    text: !root.wifiAvailable ? "No Wi-Fi adapter found" : (root.wifiOn ? (nbLoader.item && nbLoader.item.wifiBusy ? "Scanning Wi-Fi networks..." : "No Wi-Fi networks found") : "Wi-Fi is turned off")
+                                    text: !root.wifiAvailable ? "No Wi-Fi adapter found" : (root.wifiOn ? ((nbLoader.item && nbLoader.item.wifiBusy) || wifiOpenRefreshTimer.running ? "Scanning Wi-Fi networks..." : "No Wi-Fi networks found") : "Wi-Fi is turned off")
                                     color: root.mutedInk
                                     font.family: root.monoFont
                                     font.pixelSize: 11
@@ -2725,12 +2900,14 @@ PlasmoidItem {
                 }
 
                 Item {
+                    x: 2
+                    y: 2
                     width: deckAnimWrap.width
                     height: deckAnimWrap.height
-                    opacity: root.subPage === 3 ? 1.0 : 0.0
-                    Behavior on opacity {
-                        enabled: root.expanded && !root.opening
-                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                    visible: mainPager.activeSlot === 2 || mainPager.leavingSlot === 2
+                    enabled: mainPager.activeSlot === 2
+                    transform: Translate {
+                        x: mainPager.activeSlot === 2 ? mainPager.activeOffset : (mainPager.leavingSlot === 2 ? mainPager.leavingOffset : 0)
                     }
 
                     ColumnLayout {
@@ -2819,7 +2996,7 @@ PlasmoidItem {
                                     height: 24
                                     radius: 12
                                     shadow.size: 0
-                                    color: root.btOn ? (bToggleMouse.containsMouse ? root.btOnHoverTint : root.skyColor) : (bToggleMouse.containsMouse ? root.btOffHoverTint : "#E6DFD3")
+                                    color: root.btOn ? (bToggleMouse.containsMouse ? root.btOnHoverTint : root.skyColor) : (bToggleMouse.containsMouse ? root.btOffHoverTint : (root.isDark ? "#2F2C27" : "#E6DFD3"))
                                     border.color: root.frameColor
                                     border.width: 2
                                     Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
@@ -2833,7 +3010,7 @@ PlasmoidItem {
                                         shadow.size: 0
                                         color: root.surfaceColor
                                         border.color: root.frameColor
-                                        border.width: 1.5
+                                        border.width: 1
                                         Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                                     }
                                 }
@@ -2961,7 +3138,7 @@ PlasmoidItem {
                                             shadowOffset: 2
                                             fillColor: btRow.transKind !== "" ? root.recessedColor : (modelData.connected ? (btActMouse.containsMouse ? root.selectionSoft : root.surfaceColor) : (btActMouse.containsMouse ? root.btOffHoverTint : root.yellowColor))
                                             borderColor: root.frameColor
-                                            borderWidth: 1.5
+                                            borderWidth: 1
                                             pressed: btActMouse.pressed
                                             hovered: btActMouse.containsMouse
                                             Text {
@@ -3003,10 +3180,10 @@ PlasmoidItem {
                                 shadow.size: 0
                                 color: root.recessedColor
                                 border.color: root.dividerColor
-                                border.width: 1.5
+                                border.width: 1
                                 Text {
                                     anchors.centerIn: parent
-                                    text: !root.btAvailable ? "No Bluetooth adapter found" : (root.btOn ? (nbLoader.item && nbLoader.item.btBusy ? "Scanning Bluetooth devices..." : "No Bluetooth devices found") : "Bluetooth is turned off")
+                                    text: !root.btAvailable ? "No Bluetooth adapter found" : (root.btOn ? ((nbLoader.item && nbLoader.item.btBusy) || btOpenRefreshTimer.running ? "Scanning Bluetooth devices..." : "No Bluetooth devices found") : "Bluetooth is turned off")
                                     color: root.mutedInk
                                     font.family: root.monoFont
                                     font.pixelSize: 11
@@ -3051,12 +3228,14 @@ PlasmoidItem {
                 }
 
                 Item {
+                    x: 2
+                    y: 2
                     width: deckAnimWrap.width
                     height: deckAnimWrap.height
-                    opacity: root.subPage === 4 ? 1.0 : 0.0
-                    Behavior on opacity {
-                        enabled: root.expanded && !root.opening
-                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                    visible: mainPager.activeSlot === 3 || mainPager.leavingSlot === 3
+                    enabled: mainPager.activeSlot === 3
+                    transform: Translate {
+                        x: mainPager.activeSlot === 3 ? mainPager.activeOffset : (mainPager.leavingSlot === 3 ? mainPager.leavingOffset : 0)
                     }
 
                     ColumnLayout {
@@ -3155,8 +3334,8 @@ PlasmoidItem {
                             radius: root.rCard
                             shadow.size: 0
                             color: root.tintCoral
-                            border.color: root.coralColor
-                            border.width: 1.5
+                            border.color: root.cInkOnAccent
+                            border.width: 1
                             Text {
                                 anchors.left: parent.left
                                 anchors.right: wpErrDismiss.left
@@ -3164,7 +3343,7 @@ PlasmoidItem {
                                 anchors.leftMargin: 10
                                 anchors.rightMargin: 6
                                 text: root.wallpaperErr
-                                color: root.inkColor
+                                color: root.cInkOnAccent
                                 font.family: root.uiFont
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
@@ -3181,8 +3360,8 @@ PlasmoidItem {
                                 height: 22
                                 radius: root.rMicro
                                 shadowOffset: 2
-                                borderWidth: 1.5
-                                borderColor: root.coralColor
+                                borderWidth: 1
+                                borderColor: root.cInkOnAccent
                                 fillColor: wpErrDismissMouse.containsMouse ? root.coralColor : root.surfaceColor
                                 pressed: wpErrDismissMouse.pressed
                                 hovered: wpErrDismissMouse.containsMouse
@@ -3217,7 +3396,7 @@ PlasmoidItem {
                                 shadowOffset: 2
                                 fillColor: root.wpShuffleEnabled ? (wpShuffleMouse.containsMouse ? root.yellowHoverTint : root.tintYellow) : (wpShuffleMouse.containsMouse ? root.cHoverNeutral : root.surfaceColor)
                                 borderColor: root.frameColor
-                                borderWidth: 1.5
+                                borderWidth: 1
                                 pressed: wpShuffleMouse.pressed
                                 hovered: wpShuffleMouse.containsMouse
 
@@ -3253,9 +3432,9 @@ PlasmoidItem {
                                     height: 18
                                     radius: 9
                                     shadow.size: 0
-                                    color: root.wpShuffleEnabled ? root.yellowColor : "#E6DFD3"
+                                    color: root.wpShuffleEnabled ? root.yellowColor : (root.isDark ? "#2F2C27" : "#E6DFD3")
                                     border.color: root.frameColor
-                                    border.width: 1.5
+                                    border.width: 1
                                     Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
                                     Kirigami.ShadowedRectangle {
@@ -3267,7 +3446,7 @@ PlasmoidItem {
                                         shadow.size: 0
                                         color: root.surfaceColor
                                         border.color: root.frameColor
-                                        border.width: 1.5
+                                        border.width: 1
                                         Behavior on x {
                                             NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
                                         }
@@ -3301,13 +3480,13 @@ PlasmoidItem {
                                         width: 14
                                         height: 14
                                         anchors.verticalCenter: parent.verticalCenter
-                                        source: Qt.resolvedUrl("../icons/shuffle-ink.svg")
+                                        source: Qt.resolvedUrl((root.isDark && !wpShuffleNowMouse.pressed) ? "../icons/shuffle-ink-chalk.svg" : "../icons/shuffle-ink.svg")
                                     }
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "Shuffle"
-                                        color: root.inkColor
+                                        color: wpShuffleNowMouse.pressed ? root.cInkOnAccent : root.inkColor
                                         font.family: root.uiFont
                                         font.pixelSize: 11
                                         font.weight: Font.DemiBold
@@ -3364,7 +3543,7 @@ PlasmoidItem {
                                         shadowOffset: 2
                                         fillColor: Boolean(modelData.active) ? root.tintYellow : (wpCardMouse.containsMouse ? root.cHoverNeutral : root.surfaceColor)
                                         borderColor: root.frameColor
-                                        borderWidth: Boolean(modelData.active) ? 2 : 1.5
+                                        borderWidth: Boolean(modelData.active) ? 2 : 1
                                         pressed: wpCardMouse.pressed
                                         hovered: wpCardMouse.containsMouse
 
@@ -3386,15 +3565,19 @@ PlasmoidItem {
                                                 fillMode: Image.PreserveAspectCrop
                                                 smooth: true
                                                 layer.enabled: true
+                                                layer.smooth: true
+                                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                                             }
 
                                             Rectangle {
                                                 id: wpThumbMask
                                                 anchors.fill: parent
-                                                radius: root.rCard - 2
+                                                radius: Math.max(2, root.rCard - 6)
                                                 color: "#000000"
                                                 visible: false
                                                 layer.enabled: true
+                                                layer.smooth: true
+                                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                                             }
 
                                             MultiEffect {
@@ -3409,11 +3592,11 @@ PlasmoidItem {
 
                                             Kirigami.ShadowedRectangle {
                                                 anchors.fill: parent
-                                                radius: root.rCard - 2
+                                                radius: Math.max(2, root.rCard - 6)
                                                 shadow.size: 0
                                                 color: wpThumbImg.status === Image.Ready ? "transparent" : root.recessedColor
                                                 border.color: root.frameColor
-                                                border.width: 1.5
+                                                border.width: 2
                                             }
 
                                             Kirigami.ShadowedRectangle {
@@ -3427,7 +3610,7 @@ PlasmoidItem {
                                                 shadow.size: 0
                                                 color: root.yellowColor
                                                 border.color: root.frameColor
-                                                border.width: 1.5
+                                                border.width: 1
                                                 SlabIcon {
                                                     width: 12
                                                     height: 12
@@ -3470,7 +3653,7 @@ PlasmoidItem {
                                             shadowOffset: 2
                                             fillColor: wpRemoveMouse.containsMouse ? root.coralColor : root.surfaceColor
                                             borderColor: root.frameColor
-                                            borderWidth: 1.5
+                                            borderWidth: 1
                                             pressed: wpRemoveMouse.pressed
                                             hovered: wpRemoveMouse.containsMouse
                                             z: 10
@@ -3506,7 +3689,7 @@ PlasmoidItem {
                                 shadow.size: 0
                                 color: root.recessedColor
                                 border.color: root.dividerColor
-                                border.width: 1.5
+                                border.width: 1
                                 Text {
                                     anchors.centerIn: parent
                                     text: root.wpLoading ? "Scanning wallpapers..." : "No wallpapers found"
@@ -3528,7 +3711,7 @@ PlasmoidItem {
                             shadowOffset: 2
                             fillColor: moreWpMouse.containsMouse ? root.cHoverNeutral : root.peachHover
                             borderColor: root.frameColor
-                            borderWidth: 1.5
+                            borderWidth: 1
                             pressed: moreWpMouse.pressed
                             hovered: moreWpMouse.containsMouse
 
@@ -3540,7 +3723,7 @@ PlasmoidItem {
                                     width: 14
                                     height: 14
                                     anchors.verticalCenter: parent.verticalCenter
-                                    source: Qt.resolvedUrl("../icons/settings-ink.svg")
+                                    source: Qt.resolvedUrl(root.isDark ? "../icons/settings-ink-chalk.svg" : "../icons/settings-ink.svg")
                                 }
 
                                 Text {
@@ -3568,12 +3751,14 @@ PlasmoidItem {
                 }
 
                 Item {
+                    x: 2
+                    y: 2
                     width: deckAnimWrap.width
                     height: deckAnimWrap.height
-                    opacity: root.subPage === 5 ? 1.0 : 0.0
-                    Behavior on opacity {
-                        enabled: root.expanded && !root.opening
-                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                    visible: mainPager.activeSlot === 4 || mainPager.leavingSlot === 4
+                    enabled: mainPager.activeSlot === 4
+                    transform: Translate {
+                        x: mainPager.activeSlot === 4 ? mainPager.activeOffset : (mainPager.leavingSlot === 4 ? mainPager.leavingOffset : 0)
                     }
 
                     ColumnLayout {
@@ -3703,7 +3888,7 @@ PlasmoidItem {
                                             shadow.size: 0
                                             color: root.surfaceColor
                                             border.color: root.frameColor
-                                            border.width: 1.5
+                                            border.width: 1
 
                                             RowLayout {
                                                 anchors.fill: parent
@@ -3730,7 +3915,7 @@ PlasmoidItem {
                                                     shadow.size: 0
                                                     color: modelData.accent ? root.tintYellow : root.recessedColor
                                                     border.color: root.frameColor
-                                                    border.width: 1.5
+                                                    border.width: 1
                                                     Text {
                                                         id: scKeyTxt
                                                         anchors.centerIn: parent

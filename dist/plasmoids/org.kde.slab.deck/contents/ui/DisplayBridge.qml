@@ -35,11 +35,11 @@ Item {
     }
 
     function refreshNight() {
-        nightDs.connectSource("night-status|python3 " + shellQuote(nightScript) + " night-status")
+        nightDs.connectSource("SLAB_TAG=night-status python3 " + shellQuote(nightScript) + " night-status")
     }
 
     function toggleNightLight() {
-        nightDs.connectSource("night-toggle|python3 " + shellQuote(nightScript) + " night-toggle")
+        nightDs.connectSource("SLAB_TAG=night-toggle python3 " + shellQuote(nightScript) + " night-toggle")
     }
 
     Component.onCompleted: refreshNight()
@@ -76,7 +76,7 @@ Item {
                 } catch (e) {
                 }
             }
-            if (sourceName.indexOf("night-toggle") === 0) nightRecheck.restart()
+            if (sourceName.indexOf("SLAB_TAG=night-toggle ") === 0) nightRecheck.restart()
             disconnectSource(sourceName)
         }
     }

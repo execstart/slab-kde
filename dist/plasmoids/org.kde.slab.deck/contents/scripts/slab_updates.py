@@ -23,11 +23,12 @@ def _xdg_dir(env_name: str, fallback: Path) -> Path:
 CACHE_DIR = _xdg_dir("XDG_CACHE_HOME", Path.home() / ".cache") / "slab-light"
 UPDATES_CACHE = CACHE_DIR / "updates.json"
 CACHE_TTL_SEC = 3600
+ERROR_CACHE_TTL_SEC = 120
 
 
 def _c_env() -> dict[str, str]:
     env = os.environ.copy()
-    env["LC_ALL"] = "C"
+    env["LC_ALL"] = "C.UTF-8"
     env["LANG"] = "C"
     return env
 
@@ -61,7 +62,72 @@ def _write_cache(payload: dict[str, Any]) -> None:
         raise
 
 
+def _first_subcommand(rest: list[str], value_flags: set[str]) -> str:
+    idx = 0
+    while idx < len(rest):
+        tok = rest[idx]
+        if tok == "--":
+            return rest[idx + 1] if idx + 1 < len(rest) else ""
+        if tok.startswith("-"):
+            if "=" not in tok and tok in value_flags:
+                idx += 2
+                continue
+            idx += 1
+            continue
+        return tok
+    return ""
+
+
+def _pacman_is_upgrade(rest: list[str]) -> bool:
+    has_sync = False
+    has_upgrade = False
+    other_op = False
+    is_search = False
+    for tok in rest:
+        if tok == "--":
+            break
+        if tok == "--sync":
+            has_sync = True
+        elif tok == "--sysupgrade":
+            has_upgrade = True
+        elif tok == "--search":
+            is_search = True
+        elif tok in ("--query", "--remove", "--deptest", "--files", "--database", "--upgrade", "--version"):
+            other_op = True
+        elif tok.startswith("-") and not tok.startswith("--"):
+            flags = tok[1:]
+            if "S" in flags:
+                has_sync = True
+            if any(op in flags for op in "QRDFTU"):
+                other_op = True
+            if "V" in flags:
+                other_op = True
+            if "s" in flags:
+                is_search = True
+            if "u" in flags:
+                has_upgrade = True
+    return has_sync and has_upgrade and not other_op and not is_search
+
+
 def _upgrade_process_running() -> bool:
+    dnf_value_flags = {
+        "-c",
+        "--config",
+        "--installroot",
+        "--releasever",
+        "--enablerepo",
+        "--disablerepo",
+        "--repo",
+        "--repofrompath",
+        "--setopt",
+        "-x",
+        "--exclude",
+        "--color",
+        "--debuglevel",
+        "-d",
+    }
+    zypper_value_flags = {"-r", "--root", "--reposd-dir", "--cache-dir", "--raw-cache-dir", "--pkg-cache-dir", "--config"}
+    apt_value_flags = {"-o", "-c", "-t", "--target-release", "--option", "--config-file"}
     proc_root = Path("/proc")
     my_pid = str(os.getpid())
     for entry in proc_root.iterdir():
@@ -76,16 +142,22 @@ def _upgrade_process_running() -> bool:
                 continue
             exe = Path(args[0]).name
             rest = args[1:]
-            if exe in ("dnf", "dnf5") and any(k in rest for k in ("upgrade", "update", "distro-sync", "offline-upgrade")):
-                return True
-            if exe == "pkcon" and "update" in rest:
-                return True
-            if exe == "pacman" and any(k in rest for k in ("-syu", "-su", "-s", "--sync")):
-                return True
-            if exe == "zypper" and any(k in rest for k in ("update", "up", "dup", "patch")):
-                return True
-            if exe in ("apt", "apt-get", "dpkg") and any(k in rest for k in ("upgrade", "dist-upgrade", "full-upgrade")):
-                return True
+            if exe in ("dnf", "dnf5"):
+                subcmd = _first_subcommand(rest, dnf_value_flags)
+                if subcmd in ("upgrade", "update", "distro-sync", "offline-upgrade"):
+                    return True
+            elif exe == "pkcon":
+                if _first_subcommand(rest, set()) == "update":
+                    return True
+            elif exe == "pacman":
+                if _pacman_is_upgrade(rest):
+                    return True
+            elif exe == "zypper":
+                if _first_subcommand(rest, zypper_value_flags) in ("update", "up", "dup", "patch"):
+                    return True
+            elif exe in ("apt", "apt-get"):
+                if _first_subcommand(rest, apt_value_flags) in ("upgrade", "dist-upgrade", "full-upgrade"):
+                    return True
         except OSError:
             continue
     return False
@@ -256,7 +328,8 @@ def main() -> int:
         return 0
 
     prev_checked = int(prev.get("checked_at", 0) or 0)
-    if not args.force and prev_checked > 0 and (now - prev_checked) < CACHE_TTL_SEC and prev.get("state") != "updating":
+    ttl = ERROR_CACHE_TTL_SEC if prev.get("state") == "error" else CACHE_TTL_SEC
+    if not args.force and prev_checked > 0 and (now - prev_checked) < ttl and prev.get("state") != "updating":
         print(json.dumps(prev))
         return 0
 

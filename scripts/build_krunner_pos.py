@@ -34,6 +34,7 @@ def build_metadata_json(tokens: dict[str, Any]) -> str:
 
 def build_main_js() -> str:
     return """var attachedRunners = {};
+var adjustingRunners = {};
 
 function positionKRunner(w) {
     if (!w || w.minimized || w.notification === true || w.popupWindow || w.onScreenDisplay) {
@@ -42,6 +43,10 @@ function positionKRunner(w) {
     var cls = String(w.resourceClass || "").toLowerCase();
     var rname = String(w.resourceName || "").toLowerCase();
     if (cls !== "krunner" && rname !== "krunner") {
+        return;
+    }
+    var id = String(w.internalId);
+    if (adjustingRunners[id]) {
         return;
     }
     var g = w.frameGeometry;
@@ -53,12 +58,17 @@ function positionKRunner(w) {
     var targetY = Math.round(area.y + 32);
     var targetX = Math.round(outRect.x + (outRect.width - g.width) * 0.5);
     if (Math.abs(g.x - targetX) > 1 || Math.abs(g.y - targetY) > 1) {
-        w.frameGeometry = {
-            x: targetX,
-            y: targetY,
-            width: g.width,
-            height: g.height
-        };
+        adjustingRunners[id] = true;
+        try {
+            w.frameGeometry = {
+                x: targetX,
+                y: targetY,
+                width: g.width,
+                height: g.height
+            };
+        } finally {
+            adjustingRunners[id] = false;
+        }
     }
 }
 
@@ -82,6 +92,7 @@ function attachRunner(w) {
     });
     w.closed.connect(function () {
         delete attachedRunners[id];
+        delete adjustingRunners[id];
     });
 }
 

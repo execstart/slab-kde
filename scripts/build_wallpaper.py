@@ -113,7 +113,11 @@ def build_metadata_json(tokens: dict[str, Any]) -> str:
         "KPackageStructure": "Plasma/Wallpaper",
         "KPlugin": {
             "Authors": [{"Email": m["author_email"], "Name": m["author_name"]}],
-            "Description": "Slab Light Warm Risograph Studio zero-banding pastel mesh 4K wallpaper",
+            "Description": (
+                "Slab Dark Warm Obsidian zero-banding pastel mesh 4K wallpaper"
+                if m["slug"] == "slab-dark"
+                else "Slab Light Warm Risograph Studio zero-banding pastel mesh 4K wallpaper"
+            ),
             "Id": m["scheme_basename"],
             "License": m["license_wallpaper"],
             "Name": f"{m['display_name']} Editorial",

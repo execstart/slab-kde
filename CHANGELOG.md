@@ -2,6 +2,13 @@
 
 All notable changes to **Slab** (`slab-kde`) by **Rohan Gadakh** (`rohangadakh`) are documented here.
 
+## [1.2.6] - 2026-12-31
+
+- Hardened border sharpness and integer pixel-locked geometry across Slab icons, Aurorae buttons, Plasma Style widgets, and QML overlays, with concentric `BentoCard` corner radii matching outer/inner frames cleanly.
+- Refined UI polish and motion: added `Translate` transitions on Slab Deck subpages, cleaned up the Slab Hub Weather card layout and spacing, and switched Dynamic Island tabs and icons to `Plus Jakarta Sans` with crisp vector alignment.
+- Refreshed showcase media and README branding: converted all 28 Light/Dark screenshots (including the new Calendar pair) into sharp-YUV WebP files under `previews/showcase/gallery/`, re-encoded `previews/showcase/slab-demo.webp` as a `1366x768` lossless looping animated WebP with `20px` rounded transparent corners, and replaced the `stars.svg` badge icon with a mathematically symmetric, softly rounded marigold 5-point Bezier star aligned precisely to `STARS` cap height.
+- Removed obsolete unreferenced v1.1.9 dev sheets (`previews/sheet_01..06*.png`, `previews/preview.html`) and throwaway VM screenshot (`vm_test_output/vm_desktop_20261212_123949.png`), and updated version gates, docs, installers, badges, and release packaging to `1.2.6`.
+
 ## [1.2.5] - 2026-12-24
 
 - Fixed GitHub Issue #4 (unreadable GTK3/GTK4 apps and stuck Light/Dark overrides): switched `render_gtk_override_css` to live `*_breeze` variables from `colors.css` (without shadowing any `*_breeze` definition) so already-open GTK3 and GTK4 apps switch cleanly live, kept static `#FFE066` / `#1C1B19` accent rules with `background-image: none;`, added `button:active/checked image` `#1C1B19` rules for symbolic icons (e.g., `list-add-symbolic`), added GTK3 named colors (`theme_*`, `insensitive_*`, `borders`), and added explicit WCAG >= 4.5:1 disabled state rules (`button:disabled`, `button:active:disabled`, `button:checked:disabled`, `label`/`image` with `opacity: 1;`, `entry:disabled`, `row:selected:disabled`, `menuitem:disabled`) resolving `pavucontrol` Dark readability (Light `4.96:1`, Dark `6.55:1`). Omitted GTK3-invalid `-gtk-icon-filter` so both GTK 3.24 and GTK 4.24 parse with zero errors.

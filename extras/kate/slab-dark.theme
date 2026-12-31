@@ -1,13 +1,13 @@
 {
   "metadata": {
     "name": "Slab Dark",
-    "author": "Rohan Gadakh <>",
+    "author": "Rohan Gadakh",
     "license": "GPL-3.0-or-later",
     "revision": 1
   },
   "editor-colors": {
     "BackgroundColor": "#181715",
-    "BracketMatching": "#FFE066",
+    "BracketMatching": "#4A3F1A",
     "CodeFolding": "#211F1C",
     "CurrentLine": "#141311",
     "CurrentLineNumber": "#F4EFE6",
@@ -22,9 +22,9 @@
     "MarkExecution": "#63E6BE",
     "MarkWarning": "#FFE066",
     "ModifiedLines": "#FFE066",
-    "ReplaceHighlight": "#CFA8F5",
+    "ReplaceHighlight": "#3B2B52",
     "SavedLines": "#63E6BE",
-    "SearchHighlight": "#FFE066",
+    "SearchHighlight": "#4A3F1A",
     "Separator": "#F4EFE6",
     "SpellChecking": "#FF8080",
     "TabMarker": "#B3AA9C",

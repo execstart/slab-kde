@@ -7,11 +7,11 @@
         "Name": "Rohan Gadakh"
       }
     ],
-    "Description": "Slab Light Warm Risograph Studio zero-banding pastel mesh 4K wallpaper",
+    "Description": "Slab Dark Warm Obsidian zero-banding pastel mesh 4K wallpaper",
     "Id": "SlabDark",
     "License": "CC-BY-SA-4.0",
     "Name": "Slab Dark Editorial",
-    "Version": "1.2.5",
+    "Version": "1.2.6",
     "Website": "https://github.com/rohangadakh/slab-kde"
   },
   "X-KDE-ParentApp": "org.kde.plasmashell"

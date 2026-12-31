@@ -4,8 +4,9 @@ import org.kde.plasma.plasma5support as Plasma5Support
 Item {
     id: wbridge
     visible: false
+    property bool _updatingCity: false
     property string cityQuery: ""
-    property string scriptPath: Qt.resolvedUrl("../scripts/slab_weather.py").toString().replace("file://", "")
+    property string scriptPath: localPathFromUrl(Qt.resolvedUrl("../scripts/slab_weather.py"))
     property bool loading: false
     property bool ok: false
     property bool needsCity: false
@@ -30,6 +31,16 @@ Item {
         return "'" + String(s).replace(/'/g, "'\\''") + "'"
     }
 
+    function localPathFromUrl(rawUrl) {
+        var s = String(rawUrl || "")
+        if (s.indexOf("file://") === 0) s = s.substring(7)
+        try {
+            return decodeURIComponent(s)
+        } catch (e) {
+            return s
+        }
+    }
+
     function refresh(force) {
         loading = true
         var cmd = "python3 " + shellQuote(scriptPath)
@@ -43,9 +54,17 @@ Item {
     }
 
     function saveCity(q) {
-        cityQuery = String(q || "").trim()
+        var nextCity = String(q || "").trim()
+        _updatingCity = true
+        try {
+            if (cityQuery !== nextCity) {
+                cityQuery = nextCity
+            }
+        } finally {
+            _updatingCity = false
+        }
         loading = true
-        var cmd = "python3 " + shellQuote(scriptPath) + " --set-city " + shellQuote(cityQuery) + " --force"
+        var cmd = "python3 " + shellQuote(scriptPath) + " --set-city " + shellQuote(nextCity) + " --force"
         weatherDs.connectSource(cmd)
     }
 
@@ -56,7 +75,7 @@ Item {
     }
 
     Component.onCompleted: refresh(false)
-    onCityQueryChanged: refresh(false)
+    onCityQueryChanged: { if (!_updatingCity) refresh(false) }
 
     Timer {
         interval: 1200000

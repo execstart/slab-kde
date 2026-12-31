@@ -20,6 +20,14 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+  echo "ERROR: Run as your normal KDE user account, never with sudo/root." >&2
+  exit 1
+fi
+CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
+DATA_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}"
+STATE_HOME="${XDG_STATE_HOME:-${HOME}/.local/state}"
+CACHE_HOME="${XDG_CACHE_HOME:-${HOME}/.cache}"
 QDBUS_BIN="$(command -v qdbus6 || command -v qdbus-qt6 || true)"
 
 if [[ -z "${QDBUS_BIN}" ]]; then
@@ -31,23 +39,23 @@ BACKUP_DIR="${ROOT_DIR}/.backup/original_kde_config"
 if [[ ! -d "${BACKUP_DIR}" ]]; then
   mkdir -p "${BACKUP_DIR}"
   for cfg in kdeglobals plasmarc kwinrc kglobalshortcutsrc plasmashellrc plasma-org.kde.plasma.desktop-appletsrc; do
-    if [[ -f "${HOME}/.config/${cfg}" ]]; then
-      cp "${HOME}/.config/${cfg}" "${BACKUP_DIR}/${cfg}"
+    if [[ -f "${CONFIG_HOME}/${cfg}" ]]; then
+      cp "${CONFIG_HOME}/${cfg}" "${BACKUP_DIR}/${cfg}"
     fi
   done
-  if [[ -f "${HOME}/.config/Kvantum/kvantum.kvconfig" ]]; then
-    cp "${HOME}/.config/Kvantum/kvantum.kvconfig" "${BACKUP_DIR}/kvantum.kvconfig"
+  if [[ -f "${CONFIG_HOME}/Kvantum/kvantum.kvconfig" ]]; then
+    cp "${CONFIG_HOME}/Kvantum/kvantum.kvconfig" "${BACKUP_DIR}/kvantum.kvconfig"
   fi
 fi
-if [[ -f "${HOME}/.config/kcminputrc" && ! -f "${BACKUP_DIR}/kcminputrc" ]]; then
-  cp "${HOME}/.config/kcminputrc" "${BACKUP_DIR}/kcminputrc"
+if [[ -f "${CONFIG_HOME}/kcminputrc" && ! -f "${BACKUP_DIR}/kcminputrc" ]]; then
+  cp "${CONFIG_HOME}/kcminputrc" "${BACKUP_DIR}/kcminputrc"
 fi
-if [[ -f "${HOME}/.config/plasmanotifyrc" && ! -f "${BACKUP_DIR}/plasmanotifyrc" ]]; then
-  cp "${HOME}/.config/plasmanotifyrc" "${BACKUP_DIR}/plasmanotifyrc"
+if [[ -f "${CONFIG_HOME}/plasmanotifyrc" && ! -f "${BACKUP_DIR}/plasmanotifyrc" ]]; then
+  cp "${CONFIG_HOME}/plasmanotifyrc" "${BACKUP_DIR}/plasmanotifyrc"
 fi
 for gver in gtk-3.0 gtk-4.0; do
-  if [[ -f "${HOME}/.config/${gver}/gtk.css" && ! -f "${BACKUP_DIR}/${gver}-gtk.css" ]]; then
-    python3 - "${HOME}/.config/${gver}/gtk.css" "${BACKUP_DIR}/${gver}-gtk.css" <<'PY'
+  if [[ -f "${CONFIG_HOME}/${gver}/gtk.css" && ! -f "${BACKUP_DIR}/${gver}-gtk.css" ]]; then
+    python3 - "${CONFIG_HOME}/${gver}/gtk.css" "${BACKUP_DIR}/${gver}-gtk.css" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -61,7 +69,12 @@ cleaned = re.sub(
     txt,
     flags=re.S,
 )
-cleaned = re.sub(r"""^[ \t]*@import\s+url\(\s*(['"]?)slab-(?:light|dark)-override\.css\1\s*\)\s*;[ \t]*\r?\n?""", "", cleaned, flags=re.M)
+cleaned = re.sub(
+    r"""^[ \t]*@import\s+(?:url\(\s*(['"]?)slab-(?:light|dark)-override\.css\1\s*\)|(['"])slab-(?:light|dark)-override\.css\2)\s*;[ \t]*\r?\n?""",
+    "",
+    cleaned,
+    flags=re.M,
+)
 if (
     "@define-color headerbar_bg_color #FFE066;" in cleaned
     and ".sidebar, placessidebar {" in cleaned
@@ -78,64 +91,65 @@ PY
   fi
 done
 if [[ ! -f "${BACKUP_DIR}/fonts.conf" && ! -f "${BACKUP_DIR}/fonts.conf.absent" ]]; then
-  if [[ -f "${HOME}/.config/fontconfig/fonts.conf" ]]; then
-    cp "${HOME}/.config/fontconfig/fonts.conf" "${BACKUP_DIR}/fonts.conf"
+  if [[ -f "${CONFIG_HOME}/fontconfig/fonts.conf" ]]; then
+    cp "${CONFIG_HOME}/fontconfig/fonts.conf" "${BACKUP_DIR}/fonts.conf"
   else
     touch "${BACKUP_DIR}/fonts.conf.absent"
   fi
 fi
 
 if [[ ! -f "${BACKUP_DIR}/ksplashrc" && ! -f "${BACKUP_DIR}/ksplashrc.absent" ]]; then
-  if [[ -f "${HOME}/.config/ksplashrc" ]]; then
-    cp "${HOME}/.config/ksplashrc" "${BACKUP_DIR}/ksplashrc"
+  if [[ -f "${CONFIG_HOME}/ksplashrc" ]]; then
+    cp "${CONFIG_HOME}/ksplashrc" "${BACKUP_DIR}/ksplashrc"
   else
     touch "${BACKUP_DIR}/ksplashrc.absent"
   fi
 fi
 if [[ ! -f "${BACKUP_DIR}/kscreenlockerrc" && ! -f "${BACKUP_DIR}/kscreenlockerrc.absent" ]]; then
-  if [[ -f "${HOME}/.config/kscreenlockerrc" ]]; then
-    cp "${HOME}/.config/kscreenlockerrc" "${BACKUP_DIR}/kscreenlockerrc"
+  if [[ -f "${CONFIG_HOME}/kscreenlockerrc" ]]; then
+    cp "${CONFIG_HOME}/kscreenlockerrc" "${BACKUP_DIR}/kscreenlockerrc"
   else
     touch "${BACKUP_DIR}/kscreenlockerrc.absent"
   fi
 fi
 if [[ ! -f "${BACKUP_DIR}/konsolerc" && ! -f "${BACKUP_DIR}/konsolerc.absent" ]]; then
-  if [[ -f "${HOME}/.config/konsolerc" ]]; then
-    cp "${HOME}/.config/konsolerc" "${BACKUP_DIR}/konsolerc"
+  if [[ -f "${CONFIG_HOME}/konsolerc" ]]; then
+    cp "${CONFIG_HOME}/konsolerc" "${BACKUP_DIR}/konsolerc"
   else
     touch "${BACKUP_DIR}/konsolerc.absent"
   fi
 fi
 
 mkdir -p \
-  "${HOME}/.local/share/plasma/desktoptheme" \
-  "${HOME}/.local/share/plasma/look-and-feel" \
-  "${HOME}/.local/share/color-schemes" \
-  "${HOME}/.local/share/aurorae/themes" \
-  "${HOME}/.local/share/icons" \
-  "${HOME}/.local/share/kwin/tabbox" \
-  "${HOME}/.local/share/kwin/scripts" \
-  "${HOME}/.local/share/wallpapers" \
-  "${HOME}/.local/share/konsole" \
-  "${HOME}/.local/share/org.kde.syntax-highlighting/themes" \
-  "${HOME}/.local/share/fonts/slab-light" \
-  "${HOME}/.config/fastfetch" \
-  "${HOME}/.config/fontconfig" \
-  "${HOME}/.config/Kvantum" \
-  "${HOME}/.config/gtk-3.0" \
-  "${HOME}/.config/gtk-4.0" \
-  "${HOME}/.local/share/slab-light/scripts" \
-  "${HOME}/.local/share/slab-light/gtk"
+  "${DATA_HOME}/plasma/desktoptheme" \
+  "${DATA_HOME}/plasma/look-and-feel" \
+  "${DATA_HOME}/color-schemes" \
+  "${DATA_HOME}/aurorae/themes" \
+  "${DATA_HOME}/icons" \
+  "${DATA_HOME}/kwin/tabbox" \
+  "${DATA_HOME}/kwin/scripts" \
+  "${DATA_HOME}/wallpapers" \
+  "${DATA_HOME}/konsole" \
+  "${DATA_HOME}/org.kde.syntax-highlighting/themes" \
+  "${DATA_HOME}/fonts/slab-light" \
+  "${CONFIG_HOME}/fastfetch" \
+  "${CONFIG_HOME}/fontconfig" \
+  "${CONFIG_HOME}/Kvantum" \
+  "${CONFIG_HOME}/gtk-3.0" \
+  "${CONFIG_HOME}/gtk-4.0" \
+  "${DATA_HOME}/slab-light/scripts" \
+  "${DATA_HOME}/slab-light/gtk"
 
 if [[ -d "${ROOT_DIR}/dist/fonts" ]]; then
-  rm -rf "${HOME}/.local/share/fonts/slab-light"
-  cp -R "${ROOT_DIR}/dist/fonts" "${HOME}/.local/share/fonts/slab-light"
+  rm -rf "${DATA_HOME}/fonts/slab-light"
+  cp -R "${ROOT_DIR}/dist/fonts" "${DATA_HOME}/fonts/slab-light"
   if command -v fc-cache >/dev/null 2>&1; then
-    fc-cache -f "${HOME}/.local/share/fonts" || true
+    fc-cache -f "${DATA_HOME}/fonts" || true
   fi
 fi
 
-cat > "${HOME}/.config/fontconfig/fonts.conf" <<'EOF'
+if [[ ! -f "${CONFIG_HOME}/fontconfig/fonts.conf" ]]; then
+  cat > "${CONFIG_HOME}/fontconfig/fonts.conf" <<'EOF'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
 <fontconfig>
@@ -150,80 +164,83 @@ cat > "${HOME}/.config/fontconfig/fonts.conf" <<'EOF'
   </match>
 </fontconfig>
 EOF
+else
+  echo "fontconfig: preserving existing ${CONFIG_HOME}/fontconfig/fonts.conf"
+fi
 
-rm -rf "${HOME}/.local/share/plasma/desktoptheme/slab-light"
-cp -R "${ROOT_DIR}/dist/plasma/desktoptheme/slab-light" "${HOME}/.local/share/plasma/desktoptheme/slab-light"
+rm -rf "${DATA_HOME}/plasma/desktoptheme/slab-light"
+cp -R "${ROOT_DIR}/dist/plasma/desktoptheme/slab-light" "${DATA_HOME}/plasma/desktoptheme/slab-light"
 
-rm -rf "${HOME}/.local/share/plasma/desktoptheme/slab-dark"
+rm -rf "${DATA_HOME}/plasma/desktoptheme/slab-dark"
 if [[ -d "${ROOT_DIR}/dist/plasma/desktoptheme/slab-dark" ]]; then
-  cp -R "${ROOT_DIR}/dist/plasma/desktoptheme/slab-dark" "${HOME}/.local/share/plasma/desktoptheme/slab-dark"
+  cp -R "${ROOT_DIR}/dist/plasma/desktoptheme/slab-dark" "${DATA_HOME}/plasma/desktoptheme/slab-dark"
 fi
 
-rm -rf "${HOME}/.local/share/plasma/look-and-feel/org.kde.slab-light"
-cp -R "${ROOT_DIR}/dist/plasma/look-and-feel/org.kde.slab-light" "${HOME}/.local/share/plasma/look-and-feel/org.kde.slab-light"
+rm -rf "${DATA_HOME}/plasma/look-and-feel/org.kde.slab-light"
+cp -R "${ROOT_DIR}/dist/plasma/look-and-feel/org.kde.slab-light" "${DATA_HOME}/plasma/look-and-feel/org.kde.slab-light"
 
-rm -rf "${HOME}/.local/share/plasma/look-and-feel/org.kde.slab-dark"
+rm -rf "${DATA_HOME}/plasma/look-and-feel/org.kde.slab-dark"
 if [[ -d "${ROOT_DIR}/dist/plasma/look-and-feel/org.kde.slab-dark" ]]; then
-  cp -R "${ROOT_DIR}/dist/plasma/look-and-feel/org.kde.slab-dark" "${HOME}/.local/share/plasma/look-and-feel/org.kde.slab-dark"
+  cp -R "${ROOT_DIR}/dist/plasma/look-and-feel/org.kde.slab-dark" "${DATA_HOME}/plasma/look-and-feel/org.kde.slab-dark"
 fi
 
-cp "${ROOT_DIR}/dist/color-schemes/SlabLight.colors" "${HOME}/.local/share/color-schemes/SlabLight.colors"
+cp "${ROOT_DIR}/dist/color-schemes/SlabLight.colors" "${DATA_HOME}/color-schemes/SlabLight.colors"
 if [[ -f "${ROOT_DIR}/dist/color-schemes/SlabDark.colors" ]]; then
-  cp "${ROOT_DIR}/dist/color-schemes/SlabDark.colors" "${HOME}/.local/share/color-schemes/SlabDark.colors"
+  cp "${ROOT_DIR}/dist/color-schemes/SlabDark.colors" "${DATA_HOME}/color-schemes/SlabDark.colors"
 fi
 
-rm -rf "${HOME}/.local/share/aurorae/themes/slab-light"
-cp -R "${ROOT_DIR}/dist/aurorae/themes/slab-light" "${HOME}/.local/share/aurorae/themes/slab-light"
+rm -rf "${DATA_HOME}/aurorae/themes/slab-light"
+cp -R "${ROOT_DIR}/dist/aurorae/themes/slab-light" "${DATA_HOME}/aurorae/themes/slab-light"
 
-rm -rf "${HOME}/.local/share/aurorae/themes/slab-dark"
+rm -rf "${DATA_HOME}/aurorae/themes/slab-dark"
 if [[ -d "${ROOT_DIR}/dist/aurorae/themes/slab-dark" ]]; then
-  cp -R "${ROOT_DIR}/dist/aurorae/themes/slab-dark" "${HOME}/.local/share/aurorae/themes/slab-dark"
+  cp -R "${ROOT_DIR}/dist/aurorae/themes/slab-dark" "${DATA_HOME}/aurorae/themes/slab-dark"
 fi
 
-rm -rf "${HOME}/.local/share/icons/slab-icons-light"
-cp -R "${ROOT_DIR}/dist/icons/slab-icons-light" "${HOME}/.local/share/icons/slab-icons-light"
+rm -rf "${DATA_HOME}/icons/slab-icons-light"
+cp -R "${ROOT_DIR}/dist/icons/slab-icons-light" "${DATA_HOME}/icons/slab-icons-light"
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-  gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/slab-icons-light" || true
+  gtk-update-icon-cache -f -t "${DATA_HOME}/icons/slab-icons-light" || true
 fi
 
-rm -rf "${HOME}/.local/share/icons/slab-icons-dark"
+rm -rf "${DATA_HOME}/icons/slab-icons-dark"
 if [[ -d "${ROOT_DIR}/dist/icons/slab-icons-dark" ]]; then
-  cp -R "${ROOT_DIR}/dist/icons/slab-icons-dark" "${HOME}/.local/share/icons/slab-icons-dark"
+  cp -R "${ROOT_DIR}/dist/icons/slab-icons-dark" "${DATA_HOME}/icons/slab-icons-dark"
   if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-    gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/slab-icons-dark" || true
+    gtk-update-icon-cache -f -t "${DATA_HOME}/icons/slab-icons-dark" || true
   fi
 fi
 
-rm -rf "${HOME}/.local/share/kwin/tabbox/slab-light"
-cp -R "${ROOT_DIR}/dist/kwin/tabbox/slab-light" "${HOME}/.local/share/kwin/tabbox/slab-light"
+rm -rf "${DATA_HOME}/kwin/tabbox/slab-light"
+cp -R "${ROOT_DIR}/dist/kwin/tabbox/slab-light" "${DATA_HOME}/kwin/tabbox/slab-light"
 
-rm -rf "${HOME}/.local/share/kwin/scripts/slab-krunner-pos"
-cp -R "${ROOT_DIR}/dist/kwin/scripts/slab-krunner-pos" "${HOME}/.local/share/kwin/scripts/slab-krunner-pos"
+rm -rf "${DATA_HOME}/kwin/scripts/slab-krunner-pos"
+cp -R "${ROOT_DIR}/dist/kwin/scripts/slab-krunner-pos" "${DATA_HOME}/kwin/scripts/slab-krunner-pos"
 
-rm -rf "${HOME}/.local/share/kwin/scripts/slab-window-gaps"
-cp -R "${ROOT_DIR}/dist/kwin/scripts/slab-window-gaps" "${HOME}/.local/share/kwin/scripts/slab-window-gaps"
+rm -rf "${DATA_HOME}/kwin/scripts/slab-window-gaps"
+cp -R "${ROOT_DIR}/dist/kwin/scripts/slab-window-gaps" "${DATA_HOME}/kwin/scripts/slab-window-gaps"
 
-rm -rf "${HOME}/.config/Kvantum/SlabLight"
-cp -R "${ROOT_DIR}/dist/Kvantum/SlabLight" "${HOME}/.config/Kvantum/SlabLight"
+rm -rf "${CONFIG_HOME}/Kvantum/SlabLight"
+cp -R "${ROOT_DIR}/dist/Kvantum/SlabLight" "${CONFIG_HOME}/Kvantum/SlabLight"
 if [[ -d "${ROOT_DIR}/dist/Kvantum/SlabDark" ]]; then
-  rm -rf "${HOME}/.config/Kvantum/SlabDark"
-  cp -R "${ROOT_DIR}/dist/Kvantum/SlabDark" "${HOME}/.config/Kvantum/SlabDark"
+  rm -rf "${CONFIG_HOME}/Kvantum/SlabDark"
+  cp -R "${ROOT_DIR}/dist/Kvantum/SlabDark" "${CONFIG_HOME}/Kvantum/SlabDark"
 fi
 
-rm -rf "${HOME}/.local/share/wallpapers/SlabLight"
-cp -R "${ROOT_DIR}/dist/wallpapers/SlabLight" "${HOME}/.local/share/wallpapers/SlabLight"
+rm -rf "${DATA_HOME}/wallpapers/SlabLight"
+cp -R "${ROOT_DIR}/dist/wallpapers/SlabLight" "${DATA_HOME}/wallpapers/SlabLight"
 if [[ -d "${ROOT_DIR}/dist/wallpapers/SlabDark" ]]; then
-  rm -rf "${HOME}/.local/share/wallpapers/SlabDark"
-  cp -R "${ROOT_DIR}/dist/wallpapers/SlabDark" "${HOME}/.local/share/wallpapers/SlabDark"
+  rm -rf "${DATA_HOME}/wallpapers/SlabDark"
+  cp -R "${ROOT_DIR}/dist/wallpapers/SlabDark" "${DATA_HOME}/wallpapers/SlabDark"
 fi
-rm -rf "${HOME}/.local/share/wallpapers/slab-dark"
+rm -rf "${DATA_HOME}/wallpapers/slab-dark"
 
-cp "${ROOT_DIR}/dist/konsole/SlabLight.colorscheme" "${HOME}/.local/share/konsole/SlabLight.colorscheme"
+cp "${ROOT_DIR}/dist/konsole/SlabLight.colorscheme" "${DATA_HOME}/konsole/SlabLight.colorscheme"
 if [[ -f "${ROOT_DIR}/dist/konsole/SlabDark.colorscheme" ]]; then
-  cp "${ROOT_DIR}/dist/konsole/SlabDark.colorscheme" "${HOME}/.local/share/konsole/SlabDark.colorscheme"
+  cp "${ROOT_DIR}/dist/konsole/SlabDark.colorscheme" "${DATA_HOME}/konsole/SlabDark.colorscheme"
 fi
 if [[ -f "${ROOT_DIR}/extras/konsole/Slab Light.profile" ]]; then
-  cp "${ROOT_DIR}/extras/konsole/Slab Light.profile" "${HOME}/.local/share/konsole/Slab Light.profile"
+  cp "${ROOT_DIR}/extras/konsole/Slab Light.profile" "${DATA_HOME}/konsole/Slab Light.profile"
   kwriteconfig6 --file konsolerc --group "Desktop Entry" --key DefaultProfile "Slab Light.profile"
   kwriteconfig6 --file konsolerc --group TabBar --key TabBarPosition Top
   kwriteconfig6 --file konsolerc --group TabBar --key TabBarVisibility ShowTabBarWhenNeeded
@@ -237,42 +254,42 @@ if [[ -f "${ROOT_DIR}/extras/konsole/Slab Light.profile" ]]; then
   fi
 fi
 if [[ -f "${ROOT_DIR}/extras/konsole/Slab Dark.profile" ]]; then
-  cp "${ROOT_DIR}/extras/konsole/Slab Dark.profile" "${HOME}/.local/share/konsole/Slab Dark.profile"
+  cp "${ROOT_DIR}/extras/konsole/Slab Dark.profile" "${DATA_HOME}/konsole/Slab Dark.profile"
 fi
 if [[ -f "${ROOT_DIR}/extras/fastfetch/slab-dark.jsonc" ]]; then
-  cp "${ROOT_DIR}/extras/fastfetch/slab-dark.jsonc" "${HOME}/.config/fastfetch/slab-dark.jsonc"
+  cp "${ROOT_DIR}/extras/fastfetch/slab-dark.jsonc" "${CONFIG_HOME}/fastfetch/slab-dark.jsonc"
 fi
 if [[ -f "${ROOT_DIR}/extras/fastfetch/slab-light.jsonc" ]]; then
-  if [[ -f "${HOME}/.config/fastfetch/slab-light.jsonc" && ! -f "${HOME}/.config/fastfetch/slab-light.jsonc.bak" ]]; then
-    cp "${HOME}/.config/fastfetch/slab-light.jsonc" "${HOME}/.config/fastfetch/slab-light.jsonc.bak"
+  if [[ -f "${CONFIG_HOME}/fastfetch/slab-light.jsonc" && ! -f "${CONFIG_HOME}/fastfetch/slab-light.jsonc.bak" ]]; then
+    cp "${CONFIG_HOME}/fastfetch/slab-light.jsonc" "${CONFIG_HOME}/fastfetch/slab-light.jsonc.bak"
   fi
-  cp "${ROOT_DIR}/extras/fastfetch/slab-light.jsonc" "${HOME}/.config/fastfetch/slab-light.jsonc"
+  cp "${ROOT_DIR}/extras/fastfetch/slab-light.jsonc" "${CONFIG_HOME}/fastfetch/slab-light.jsonc"
 fi
 if [[ -f "${ROOT_DIR}/extras/kate/slab-light.theme" ]]; then
-  cp "${ROOT_DIR}/extras/kate/slab-light.theme" "${HOME}/.local/share/org.kde.syntax-highlighting/themes/slab-light.theme"
+  cp "${ROOT_DIR}/extras/kate/slab-light.theme" "${DATA_HOME}/org.kde.syntax-highlighting/themes/slab-light.theme"
 fi
 if [[ -f "${ROOT_DIR}/extras/kate/slab-dark.theme" ]]; then
-  cp "${ROOT_DIR}/extras/kate/slab-dark.theme" "${HOME}/.local/share/org.kde.syntax-highlighting/themes/slab-dark.theme"
+  cp "${ROOT_DIR}/extras/kate/slab-dark.theme" "${DATA_HOME}/org.kde.syntax-highlighting/themes/slab-dark.theme"
 fi
 if [[ -f "${ROOT_DIR}/scripts/slab_theme_mode.py" ]]; then
-  cp "${ROOT_DIR}/scripts/slab_theme_mode.py" "${HOME}/.local/share/slab-light/scripts/slab_theme_mode.py"
-  chmod 0755 "${HOME}/.local/share/slab-light/scripts/slab_theme_mode.py"
+  cp "${ROOT_DIR}/scripts/slab_theme_mode.py" "${DATA_HOME}/slab-light/scripts/slab_theme_mode.py"
+  chmod 0755 "${DATA_HOME}/slab-light/scripts/slab_theme_mode.py"
 fi
 if [[ -f "${ROOT_DIR}/extras/gtk/slab-dark-override.css" ]]; then
-  cp "${ROOT_DIR}/extras/gtk/slab-dark-override.css" "${HOME}/.local/share/slab-light/gtk/slab-dark-override.css"
+  cp "${ROOT_DIR}/extras/gtk/slab-dark-override.css" "${DATA_HOME}/slab-light/gtk/slab-dark-override.css"
 fi
 if [[ -f "${ROOT_DIR}/extras/gtk/slab-light-override.css" ]]; then
-  cp "${ROOT_DIR}/extras/gtk/slab-light-override.css" "${HOME}/.local/share/slab-light/gtk/slab-light-override.css"
+  cp "${ROOT_DIR}/extras/gtk/slab-light-override.css" "${DATA_HOME}/slab-light/gtk/slab-light-override.css"
 fi
 ACTIVE_GTK_MODE="light"
-if [[ -f "${HOME}/.local/state/slab-light/theme_mode.json" && -f "${HOME}/.local/share/slab-light/scripts/slab_theme_mode.py" ]]; then
-  _cur_gtk_mode="$(python3 "${HOME}/.local/share/slab-light/scripts/slab_theme_mode.py" get 2>/dev/null || echo light)"
+if [[ -f "${STATE_HOME}/slab-light/theme_mode.json" && -f "${DATA_HOME}/slab-light/scripts/slab_theme_mode.py" ]]; then
+  _cur_gtk_mode="$(python3 "${DATA_HOME}/slab-light/scripts/slab_theme_mode.py" get 2>/dev/null || echo light)"
   if [[ "${_cur_gtk_mode}" == *"dark"* ]]; then
     ACTIVE_GTK_MODE="dark"
   fi
 fi
 for gver in gtk-3.0 gtk-4.0; do
-  gdir="${HOME}/.config/${gver}"
+  gdir="${CONFIG_HOME}/${gver}"
   gcss="${gdir}/gtk.css"
   should_link_gtk=0
   if [[ "$WITH_GTK_CSS" -eq 1 ]]; then
@@ -289,8 +306,10 @@ for gver in gtk-3.0 gtk-4.0; do
       cp "${ROOT_DIR}/extras/gtk/slab-dark-override.css" "${gdir}/slab-dark-override.css"
     fi
     python3 - "$gcss" "$ACTIVE_GTK_MODE" "${gdir}/colors.css" <<'PY'
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 css_path = Path(sys.argv[1])
@@ -355,7 +374,17 @@ parts.extend(user_imports)
 out = "\n".join(parts)
 if body_lines:
     out += "\n\n" + "\n".join(body_lines)
-css_path.write_text(out + "\n", encoding="utf-8", newline="\n")
+fd, tmp_name = tempfile.mkstemp(prefix=".gtk.css.", suffix=".tmp", dir=str(css_path.parent))
+try:
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(out + "\n")
+    os.replace(tmp_name, css_path)
+except Exception:
+    try:
+        os.unlink(tmp_name)
+    except OSError:
+        pass
+    raise
 PY
   fi
 done
@@ -372,15 +401,15 @@ kpackagetool6 -t Plasma/Applet -u "${ROOT_DIR}/dist/plasmoids/org.kde.slab.pager
 kpackagetool6 -t Plasma/Applet -u "${ROOT_DIR}/dist/plasmoids/org.kde.slab.hub" >/dev/null 2>&1 \
   || kpackagetool6 -t Plasma/Applet -i "${ROOT_DIR}/dist/plasmoids/org.kde.slab.hub"
 
-rm -rf "${HOME}/.local/share/plasma/plasmoids/org.kde.slab.widget.meters"
-rm -rf "${HOME}/.local/share/plasma/plasmoids/org.kde.slab.widget.weather"
+rm -rf "${DATA_HOME}/plasma/plasmoids/org.kde.slab.widget.meters"
+rm -rf "${DATA_HOME}/plasma/plasmoids/org.kde.slab.widget.weather"
 if command -v qdbus6 >/dev/null 2>&1; then
   qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'var ds=desktops(); for (var i=0;i<ds.length;i++) { var ws=ds[i].widgets(); for (var j=ws.length-1;j>=0;j--) { if (ws[j].type === "org.kde.slab.widget.weather") ws[j].remove(); } }' >/dev/null 2>&1 || true
 elif command -v qdbus-qt6 >/dev/null 2>&1; then
   qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'var ds=desktops(); for (var i=0;i<ds.length;i++) { var ws=ds[i].widgets(); for (var j=ws.length-1;j>=0;j--) { if (ws[j].type === "org.kde.slab.widget.weather") ws[j].remove(); } }' >/dev/null 2>&1 || true
 fi
-rm -rf "${HOME}/.local/share/plasma/plasmoids/org.kde.slab.widget.sticker" "${HOME}/.local/share/slab-light/sticker-venv" 2>/dev/null || true
-rm -f "${HOME}/.local/share/slab-light/scripts/slab_stickers.py" "${HOME}/.cache/slab-light/models/u2netp.onnx" 2>/dev/null || true
+rm -rf "${DATA_HOME}/plasma/plasmoids/org.kde.slab.widget.sticker" "${DATA_HOME}/slab-light/sticker-venv" 2>/dev/null || true
+rm -f "${DATA_HOME}/slab-light/scripts/slab_stickers.py" "${CACHE_HOME}/slab-light/models/u2netp.onnx" 2>/dev/null || true
 for _slab_widget in clock notes media timer; do
   _slab_widget_dir="${ROOT_DIR}/dist/plasmoids/org.kde.slab.widget.${_slab_widget}"
   if [[ -d "${_slab_widget_dir}" ]]; then
@@ -390,18 +419,20 @@ for _slab_widget in clock notes media timer; do
 done
 
 if [[ -f "${ROOT_DIR}/scripts/slab_widgets_mgr.py" ]]; then
-  cp "${ROOT_DIR}/scripts/slab_widgets_mgr.py" "${HOME}/.local/share/slab-light/scripts/slab_widgets_mgr.py"
-  chmod 0755 "${HOME}/.local/share/slab-light/scripts/slab_widgets_mgr.py"
+  cp "${ROOT_DIR}/scripts/slab_widgets_mgr.py" "${DATA_HOME}/slab-light/scripts/slab_widgets_mgr.py"
+  chmod 0755 "${DATA_HOME}/slab-light/scripts/slab_widgets_mgr.py"
 fi
 if [[ -f "${ROOT_DIR}/scripts/slab_timer_state.py" ]]; then
-  cp "${ROOT_DIR}/scripts/slab_timer_state.py" "${HOME}/.local/share/slab-light/scripts/slab_timer_state.py"
-  chmod 0755 "${HOME}/.local/share/slab-light/scripts/slab_timer_state.py"
+  cp "${ROOT_DIR}/scripts/slab_timer_state.py" "${DATA_HOME}/slab-light/scripts/slab_timer_state.py"
+  chmod 0755 "${DATA_HOME}/slab-light/scripts/slab_timer_state.py"
 fi
 
 python3 - <<'PY'
+import os
 from pathlib import Path
 
-cfg = Path.home() / ".config" / "kdeglobals"
+config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+cfg = config_home / "kdeglobals"
 if cfg.is_file():
     out = []
     skip = False
@@ -415,25 +446,30 @@ if cfg.is_file():
     cfg.write_text("\n".join(out).rstrip() + "\n", encoding="utf-8")
 PY
 plasma-apply-colorscheme BreezeLight >/dev/null 2>&1 || true
-plasma-apply-colorscheme SlabLight
+plasma-apply-colorscheme SlabLight || true
 plasma-apply-desktoptheme slab-light
-CURRENT_SLAB_WALL="$(python3 - "${HOME}/.config/plasma-org.kde.plasma.desktop-appletsrc" "${HOME}/.local/share/wallpapers/SlabLight" <<'PY'
+CURRENT_SLAB_WALL="$(python3 - "${CONFIG_HOME}/plasma-org.kde.plasma.desktop-appletsrc" "${DATA_HOME}/wallpapers/SlabLight" <<'PY'
 import configparser
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 cfg_path = Path(sys.argv[1])
 root = Path(sys.argv[2]).resolve()
 if cfg_path.is_file():
     cfg = configparser.RawConfigParser(strict=False, interpolation=None)
     cfg.optionxform = str
-    cfg.read(cfg_path, encoding="utf-8")
+    try:
+        cfg.read(cfg_path, encoding="utf-8")
+    except (configparser.Error, OSError) as exc:
+        print(f"WARNING: Could not parse {cfg_path}: {exc}", file=sys.stderr)
+        sys.exit(0)
     for section in cfg.sections():
         normalized = section if section.endswith("]") else section + "]"
         if not normalized.endswith("[Wallpaper][org.kde.image][General]"):
             continue
         image = (cfg.get(section, "Image", fallback="") or "").strip()
         if image.startswith("file://"):
-            image = image[7:]
+            image = unquote(image[7:])
         if not image:
             continue
         try:
@@ -449,13 +485,13 @@ apply_slab_wallpaper() {
   if [[ -n "${CURRENT_SLAB_WALL}" ]]; then
     plasma-apply-wallpaperimage "${CURRENT_SLAB_WALL}" || true
   else
-    plasma-apply-wallpaperimage "${HOME}/.local/share/wallpapers/SlabLight/slab-light-editorial-4k.png" || true
+    plasma-apply-wallpaperimage "${DATA_HOME}/wallpapers/SlabLight/slab-light-editorial-4k.png" || true
   fi
 }
 apply_slab_wallpaper
 
-UI_FONT="$(python3 -c 'import json; print(json.load(open("'"${ROOT_DIR}/design/tokens.json"'"))["typography"]["ui_font"])')"
-MONO_FONT="$(python3 -c 'import json; print(json.load(open("'"${ROOT_DIR}/design/tokens.json"'"))["typography"]["mono_font"])')"
+UI_FONT="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["typography"]["ui_font"])' "${ROOT_DIR}/design/tokens.json")"
+MONO_FONT="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["typography"]["mono_font"])' "${ROOT_DIR}/design/tokens.json")"
 
 kwriteconfig6 --file kdeglobals --group General --key XftAntialias true
 kwriteconfig6 --file kdeglobals --group General --key XftHintStyle hintslight
@@ -479,8 +515,8 @@ fi
 kwriteconfig6 --file kwinrc --group KDE --key AnimationDurationFactor --delete
 kwriteconfig6 --file kwinrc --group Plugins --key slidingpopupsEnabled true
 kwriteconfig6 --file kwinrc --group Plugins --key fadingpopupsEnabled --delete
-kwriteconfig6 --file kwinrc --group Effect-slidingpopups --key SlideInTime 180
-kwriteconfig6 --file kwinrc --group Effect-slidingpopups --key SlideOutTime 140
+kwriteconfig6 --file kwinrc --group Effect-slidingpopups --key SlideInTime 220
+kwriteconfig6 --file kwinrc --group Effect-slidingpopups --key SlideOutTime 160
 "${QDBUS_BIN}" org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect slidingpopups >/dev/null 2>&1 || true
 "${QDBUS_BIN}" org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect slidingpopups >/dev/null 2>&1 || true
 "${QDBUS_BIN}" org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
@@ -552,7 +588,7 @@ if "${QDBUS_BIN}" org.kde.plasmashell /PlasmaShell org.freedesktop.DBus.Peer.Pin
   bash "${SCRIPT_DIR}/setup_slab_layout.sh"
 fi
 
-rm -f "${HOME}/.cache"/plasma* "${HOME}/.cache/plasma-svgelements"* "${HOME}/.cache/icon-cache.kcache" "${HOME}/.cache"/ksycoca6* 2>/dev/null || true
+rm -f "${CACHE_HOME}"/plasma* "${CACHE_HOME}/plasma-svgelements"* "${CACHE_HOME}/icon-cache.kcache" "${CACHE_HOME}"/ksycoca6* 2>/dev/null || true
 if command -v kbuildsycoca6 >/dev/null 2>&1; then
   kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 fi
@@ -647,7 +683,10 @@ kwriteconfig6 --file plasmanotifyrc --group Notifications --key PopupPosition To
 kwriteconfig6 --file plasmanotifyrc --group Notifications --key ShowPopupTimeout false
 kwriteconfig6 --file plasmanotifyrc --group Notifications --key PopupTimeout 5000
 kwriteconfig6 --file plasmanotifyrc --group Notifications --key LowPriorityPopups false
-for _slu in $(systemctl --user list-units 'app-plasmashell@*.service' --no-legend --plain 2>/dev/null | awk '{print $1}'); do systemctl --user restart "$_slu" >/dev/null 2>&1 || true; done
+while IFS= read -r _slu; do
+  [[ -n "${_slu}" ]] || continue
+  systemctl --user restart "${_slu}" >/dev/null 2>&1 || true
+done <<< "$(systemctl --user list-units 'app-plasmashell@*.service' --no-legend --plain 2>/dev/null | awk '{print $1}')"
 systemctl --user restart plasma-plasmashell.service >/dev/null 2>&1 || true
 for _ in $(seq 1 40); do
   if "${QDBUS_BIN}" org.kde.plasmashell /PlasmaShell org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1; then
@@ -656,10 +695,10 @@ for _ in $(seq 1 40); do
   sleep 0.5
 done
 sleep 2
-if [[ -f "${HOME}/.local/state/slab-light/theme_mode.json" && -f "${HOME}/.local/share/slab-light/scripts/slab_theme_mode.py" ]]; then
-  CURRENT_MODE="$(python3 "${HOME}/.local/share/slab-light/scripts/slab_theme_mode.py" get 2>/dev/null || echo light)"
+if [[ -f "${STATE_HOME}/slab-light/theme_mode.json" && -f "${DATA_HOME}/slab-light/scripts/slab_theme_mode.py" ]]; then
+  CURRENT_MODE="$(python3 "${DATA_HOME}/slab-light/scripts/slab_theme_mode.py" get 2>/dev/null || echo light)"
   if [[ "${CURRENT_MODE}" == *"dark"* ]]; then
-    python3 "${HOME}/.local/share/slab-light/scripts/slab_theme_mode.py" set dark --no-wallpaper >/dev/null 2>&1 || true
+    python3 "${DATA_HOME}/slab-light/scripts/slab_theme_mode.py" set dark --no-wallpaper >/dev/null 2>&1 || true
   fi
 fi
 echo "Live Fedora 45 Slab Light + Slab Dark v$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["meta"]["version"])' "${ROOT_DIR}/design/tokens.json") installation and apply complete."

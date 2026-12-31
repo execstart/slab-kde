@@ -44,10 +44,11 @@ def _emit_icons(icons_dir: Path, stroke_color: str) -> list[Path]:
     icons_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     for out_name, huge_name in ICON_MAPPING.items():
+        icon_stroke = "#1C1B19" if out_name == "warning" else stroke_color
         svg_bytes = render_hugeicon_svg(
             huge_name,
             size=24,
-            stroke=stroke_color,
+            stroke=icon_stroke,
             stroke_width=1.5,
             fill="none",
         )
@@ -70,7 +71,11 @@ def _build_metadata_json(tokens: dict[str, Any]) -> str:
                 }
             ],
             "Category": "",
-            "Description": "Neo-Brutalist Warm Risograph Paper Global Theme for KDE Plasma 6",
+            "Description": (
+                "Neo-Brutalist Warm Obsidian Global Theme for KDE Plasma 6"
+                if m["slug"] == "slab-dark"
+                else "Neo-Brutalist Warm Risograph Paper Global Theme for KDE Plasma 6"
+            ),
             "Id": f"org.kde.{m['slug']}",
             "License": m["license_code"],
             "Name": m["display_name"],
@@ -239,6 +244,12 @@ def _build_lockscreen_ui_qml(tokens: dict[str, Any]) -> str:
     t = tokens["typography"]
     ui_font = t["ui_font"]
     mono_font = t["mono_font"]
+    is_dark = tokens.get("meta", {}).get("slug") == "slab-dark"
+    dk = tokens.get("dark", {})
+    frame_col = dk.get("border_subtle", "#3E3A34") if is_dark else c["ink"]
+    shadow_col = dk.get("shadow_hard", "#090908") if is_dark else c["ink"]
+    danger_hover_expr = '"#5C2522"' if is_dark else "uiRoot.dangerColor"
+    unlock_hover_expr = '"#FFE885"' if is_dark else "uiRoot.selectionSoft"
     return f"""import QtQuick
 import QtQuick.Window
 import org.kde.plasma.private.sessions
@@ -271,16 +282,20 @@ Item {{
     readonly property string uiFont: "{ui_font}"
     readonly property string monoFont: "{mono_font}"
     readonly property string inkColor: "{c['ink']}"
+    readonly property string frameColor: "{frame_col}"
+    readonly property string shadowColor: "{shadow_col}"
     readonly property string mutedColor: "{c['ink_inactive']}"
     readonly property string canvasColor: "{c['canvas']}"
     readonly property string surfaceColor: "{c['surface']}"
     readonly property string marigoldColor: "{c['accent_primary']}"
     readonly property string tintYellow: "{c['tint_yellow']}"
     readonly property string selectionSoft: "{c['accent_selection_soft']}"
+    readonly property string unlockHoverColor: {unlock_hover_expr}
     readonly property string dangerColor: "{c['accent_danger']}"
+    readonly property string dangerHoverColor: {danger_hover_expr}
     readonly property string coralColor: "{c['pastel_coral']}"
     readonly property string tintCoral: "{c['tint_coral']}"
-    readonly property string errorTextCol: "{c['negative_text']}"
+    readonly property string errorTextCol: "#1C1B19"
     readonly property string placeholderColor: "{c['ink_placeholder']}"
 
     readonly property var authObj: typeof authenticator !== "undefined" ? authenticator : null
@@ -503,7 +518,7 @@ Item {{
                     width: 68
                     height: 58
                     radius: 10
-                    color: uiRoot.inkColor
+                    color: uiRoot.shadowColor
                 }}
                 Rectangle {{
                     width: 68
@@ -511,7 +526,7 @@ Item {{
                     radius: 10
                     color: uiRoot.marigoldColor
                     border.width: 2
-                    border.color: uiRoot.inkColor
+                    border.color: uiRoot.frameColor
                     Text {{
                         anchors.centerIn: parent
                         text: uiRoot.clockHour
@@ -544,7 +559,7 @@ Item {{
                     width: 68
                     height: 58
                     radius: 10
-                    color: uiRoot.inkColor
+                    color: uiRoot.shadowColor
                 }}
                 Rectangle {{
                     width: 68
@@ -552,7 +567,7 @@ Item {{
                     radius: 10
                     color: uiRoot.marigoldColor
                     border.width: 2
-                    border.color: uiRoot.inkColor
+                    border.color: uiRoot.frameColor
                     Text {{
                         anchors.centerIn: parent
                         text: uiRoot.clockMinute
@@ -566,51 +581,84 @@ Item {{
             }}
 
             Item {{
-                width: 99
+                readonly property int calW: Math.max(96, Math.ceil(Math.max(lockWeekdayTxt.implicitWidth, lockMonthDayTxt.implicitWidth) + 24))
+                width: calW + 3
                 height: 61
                 Rectangle {{
                     x: 3
                     y: 3
-                    width: 96
+                    width: parent.calW
                     height: 58
                     radius: 10
-                    color: uiRoot.inkColor
+                    color: uiRoot.shadowColor
                 }}
                 Rectangle {{
-                    width: 96
+                    width: parent.calW
                     height: 58
                     radius: 10
                     color: uiRoot.surfaceColor
-                    border.width: 2
-                    border.color: uiRoot.inkColor
                     clip: true
 
                     Rectangle {{
+                        x: 0
+                        y: 0
                         width: parent.width
                         height: 22
+                        radius: 10
                         color: uiRoot.coralColor
-                        border.width: 2
-                        border.color: uiRoot.inkColor
-                        Text {{
-                            anchors.centerIn: parent
-                            text: uiRoot.clockWeekday.slice(0, 6)
-                            color: "#1C1B19"
-                            font.family: uiRoot.monoFont
-                            font.pixelSize: 10
-                            font.bold: true
-                            renderType: Text.NativeRendering
-                        }}
+                    }}
+
+                    Rectangle {{
+                        x: 0
+                        y: 12
+                        width: parent.width
+                        height: 10
+                        color: uiRoot.coralColor
+                    }}
+
+                    Rectangle {{
+                        x: 0
+                        y: 22
+                        width: parent.width
+                        height: 2
+                        color: uiRoot.frameColor
                     }}
 
                     Text {{
+                        id: lockWeekdayTxt
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 28
+                        y: 2
+                        height: 20
+                        verticalAlignment: Text.AlignVCenter
+                        text: uiRoot.clockWeekday
+                        color: "#1C1B19"
+                        font.family: uiRoot.monoFont
+                        font.pixelSize: 10
+                        font.bold: true
+                        renderType: Text.NativeRendering
+                    }}
+
+                    Text {{
+                        id: lockMonthDayTxt
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 24
+                        height: 32
+                        verticalAlignment: Text.AlignVCenter
                         text: uiRoot.clockMonthDay
                         color: uiRoot.inkColor
                         font.family: uiRoot.monoFont
                         font.pixelSize: 13
                         font.bold: true
                         renderType: Text.NativeRendering
+                    }}
+
+                    Rectangle {{
+                        anchors.fill: parent
+                        radius: 10
+                        color: "transparent"
+                        border.width: 2
+                        border.color: uiRoot.frameColor
+                        z: 2
                     }}
                 }}
             }}
@@ -633,7 +681,7 @@ Item {{
                 width: 360
                 height: loginCard.height
                 radius: 14
-                color: uiRoot.inkColor
+                color: uiRoot.shadowColor
             }}
 
             Rectangle {{
@@ -643,7 +691,7 @@ Item {{
                 radius: 14
                 color: uiRoot.canvasColor
                 border.width: 2
-                border.color: uiRoot.inkColor
+                border.color: uiRoot.frameColor
 
                 Column {{
                     id: cardCol
@@ -659,7 +707,7 @@ Item {{
                         radius: 14
                         color: uiRoot.tintYellow
                         border.width: 2
-                        border.color: uiRoot.inkColor
+                        border.color: uiRoot.frameColor
                         clip: true
 
                         Text {{
@@ -711,7 +759,7 @@ Item {{
                         radius: 6
                         color: uiRoot.marigoldColor
                         border.width: 1.5
-                        border.color: uiRoot.inkColor
+                        border.color: "#1C1B19"
 
                         Row {{
                             id: capsRow
@@ -726,7 +774,7 @@ Item {{
                             Text {{
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "CAPS LOCK ON"
-                                color: uiRoot.inkColor
+                                color: "#1C1B19"
                                 font.family: uiRoot.monoFont
                                 font.pixelSize: 10
                                 font.bold: true
@@ -742,7 +790,7 @@ Item {{
                         radius: 8
                         color: uiRoot.surfaceColor
                         border.width: 2
-                        border.color: uiRoot.inkColor
+                        border.color: uiRoot.frameColor
 
                         Image {{
                             id: lockIcon
@@ -764,7 +812,7 @@ Item {{
                             verticalAlignment: TextInput.AlignVCenter
                             color: uiRoot.inkColor
                             selectionColor: uiRoot.marigoldColor
-                            selectedTextColor: uiRoot.inkColor
+                            selectedTextColor: "#1C1B19"
                             font.family: uiRoot.uiFont
                             font.pixelSize: 13
                             echoMode: uiRoot.showPassword ? TextInput.Normal : TextInput.Password
@@ -842,7 +890,7 @@ Item {{
                             width: 312
                             height: 40
                             radius: 8
-                            color: uiRoot.inkColor
+                            color: uiRoot.shadowColor
                         }}
 
                         Rectangle {{
@@ -852,9 +900,9 @@ Item {{
                             width: 312
                             height: 40
                             radius: 8
-                            color: unlockMouse.pressed ? uiRoot.marigoldColor : (unlockMouse.containsMouse && !uiRoot.authBusy ? uiRoot.selectionSoft : uiRoot.marigoldColor)
+                            color: unlockMouse.pressed ? uiRoot.marigoldColor : (unlockMouse.containsMouse && !uiRoot.authBusy ? uiRoot.unlockHoverColor : uiRoot.marigoldColor)
                             border.width: 2
-                            border.color: uiRoot.inkColor
+                            border.color: uiRoot.frameColor
                             Behavior on x {{
                                 NumberAnimation {{
                                     duration: unlockMouse.pressed ? 55 : 130
@@ -899,7 +947,7 @@ Item {{
                         radius: 8
                         color: uiRoot.tintCoral
                         border.width: 1.5
-                        border.color: uiRoot.coralColor
+                        border.color: "#1C1B19"
 
                         Text {{
                             id: errorLbl
@@ -924,7 +972,7 @@ Item {{
                         radius: 8
                         color: uiRoot.tintYellow
                         border.width: 1.5
-                        border.color: uiRoot.inkColor
+                        border.color: "#1C1B19"
 
                         Text {{
                             id: infoLbl
@@ -934,7 +982,7 @@ Item {{
                             verticalAlignment: Text.AlignVCenter
                             wrapMode: Text.Wrap
                             text: uiRoot.infoMessageText
-                            color: uiRoot.inkColor
+                            color: "#1C1B19"
                             font.family: uiRoot.uiFont
                             font.pixelSize: 11
                             font.bold: true
@@ -974,7 +1022,7 @@ Item {{
                         width: 106
                         height: 36
                         radius: 8
-                        color: uiRoot.inkColor
+                        color: uiRoot.shadowColor
                     }}
 
                     Rectangle {{
@@ -985,10 +1033,10 @@ Item {{
                         height: 36
                         radius: 8
                         color: pwrMouse.containsMouse
-                            ? (modelData.action === "shutdown" ? uiRoot.dangerColor : uiRoot.selectionSoft)
+                            ? (modelData.action === "shutdown" ? uiRoot.dangerHoverColor : uiRoot.selectionSoft)
                             : uiRoot.surfaceColor
                         border.width: 2
-                        border.color: uiRoot.inkColor
+                        border.color: uiRoot.frameColor
                         Behavior on x {{
                             NumberAnimation {{
                                 duration: pwrMouse.pressed ? 55 : 130
@@ -2343,7 +2391,7 @@ def _render_preview_composite(tokens: dict[str, Any], root: Path, wallpaper_path
     draw.rounded_rectangle((rx(110), ry(106), rx(760), ry(144)), radius=ry(12), fill=c["accent_secondary"], outline=ink, width=2)
     draw.rectangle((rx(110), ry(132), rx(760), ry(144)), fill=c["accent_secondary"], outline=ink, width=0)
     draw.line((rx(110), ry(144), rx(760), ry(144)), fill=ink, width=2)
-    draw.text((rx(128), ry(117)), "Dolphin — Slab Workspace", fill=title_fg, font=font_ui)
+    draw.text((rx(128), ry(117)), "Dolphin - Slab Workspace", fill=title_fg, font=font_ui)
     for idx, bcol in enumerate((c["surface"], c["tint_yellow"], c["accent_primary"])):
         bx = rx(724 - idx * 28)
         draw.rounded_rectangle((bx, ry(114), bx + rx(20), ry(134)), radius=ry(5), fill=bcol, outline=title_btn_border, width=2)
@@ -2368,12 +2416,12 @@ def _render_preview_composite(tokens: dict[str, Any], root: Path, wallpaper_path
     draw.rounded_rectangle((rx(610), ry(208), rx(1256), ry(246)), radius=ry(12), fill=c["surface_inactive"], outline=ink, width=2)
     draw.rectangle((rx(610), ry(234), rx(1256), ry(246)), fill=c["surface_inactive"], outline=ink, width=0)
     draw.line((rx(610), ry(246), rx(1256), ry(246)), fill=ink, width=2)
-    draw.text((rx(628), ry(219)), f"Konsole — {tokens['meta']['display_name']}.profile", fill=ink, font=font_ui)
+    draw.text((rx(628), ry(219)), f"Konsole - {tokens['meta']['display_name']}.profile", fill=ink, font=font_ui)
 
     term_lines = [
         ("user@slab-studio", prompt_fg),
         (f"fastfetch --config {tokens['meta']['slug']}.jsonc", ink),
-        ("OS      Fedora Linux 45 (KDE Plasma 6.8.1)", ink),
+        ("OS      KDE Plasma 6 (Wayland)", ink),
         ("Theme   " + tokens["meta"]["display_name"] + " v" + tokens["meta"]["version"] + " [Neo-Brutalist]", c["accent_link_text"]),
         (f"Colors  {palette_label} {c['surface_canvas']} // Hero Yellow {c['accent_primary']}", ink),
     ]

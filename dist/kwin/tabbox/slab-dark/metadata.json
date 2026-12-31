@@ -1,0 +1,20 @@
+{
+  "KPackageStructure": "KWin/WindowSwitcher",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Email": "",
+        "Name": "Rohan Gadakh"
+      }
+    ],
+    "Category": "Window Switchers",
+    "Description": "Slab Dark Swiss Neo-Brutalist Alt+Tab Window Switcher for KDE Plasma 6",
+    "Icon": "preferences-system-windows-switcher",
+    "Id": "slab-dark",
+    "License": "GPL-3.0-or-later",
+    "Name": "Slab Dark",
+    "Version": "1.2.6",
+    "Website": "https://github.com/rohangadakh/slab-kde"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -24,9 +24,18 @@ for _kcand in "${_kcands[@]}"; do
       KICKOFF_ICON="${_kcand}"
       break
     fi
-  elif ls /usr/share/icons/hicolor/scalable/apps/"${_kcand}".svg /usr/share/icons/hicolor/*/apps/"${_kcand}".* >/dev/null 2>&1; then
-    KICKOFF_ICON="${_kcand}"
-    break
+  else
+    _icon_found=0
+    for _im in "/usr/share/icons/hicolor/scalable/apps/${_kcand}.svg" /usr/share/icons/hicolor/*/apps/"${_kcand}".*; do
+      if [[ -f "${_im}" ]]; then
+        _icon_found=1
+        break
+      fi
+    done
+    if [[ "${_icon_found}" -eq 1 ]]; then
+      KICKOFF_ICON="${_kcand}"
+      break
+    fi
   fi
 done
 if [[ -z "${KICKOFF_ICON}" ]]; then
@@ -49,7 +58,7 @@ done
 if [[ "$SANITIZE_APPLETSRC" -eq 1 ]]; then
   python3 -c '
 import os, pathlib, sys
-config_home = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", str(pathlib.Path.home() / ".config")))
+config_home = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or str(pathlib.Path.home() / ".config"))
 cfg_path = config_home / "plasma-org.kde.plasma.desktop-appletsrc"
 if not cfg_path.is_file():
     sys.exit(0)
@@ -158,28 +167,71 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
+DATA_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}"
 LIVE_APPLETSRC="${CONFIG_HOME}/plasma-org.kde.plasma.desktop-appletsrc"
 BACKUP_APPLETSRC="${ROOT_DIR}/.backup/original_kde_config/plasma-org.kde.plasma.desktop-appletsrc"
 SAVED_LAUNCHERS_CSV="$(python3 -c '
-import os, pathlib, re, sys
-app_dirs = [pathlib.Path.home() / ".local" / "share" / "applications"]
+import os, pathlib, sys
+from urllib.parse import unquote
+data_home = pathlib.Path(os.environ.get("XDG_DATA_HOME") or str(pathlib.Path.home() / ".local" / "share"))
+app_dirs = [data_home / "applications"]
 for d in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":"):
     if d:
         app_dirs.append(pathlib.Path(d) / "applications")
 app_dirs.extend([
     pathlib.Path("/var/lib/flatpak/exports/share/applications"),
-    pathlib.Path.home() / ".local" / "share" / "flatpak" / "exports" / "share" / "applications",
+    data_home / "flatpak" / "exports" / "share" / "applications",
     pathlib.Path("/var/lib/snapd/desktop/applications"),
 ])
 def valid(entry):
     if entry.startswith("preferred://"):
         return True
     if entry.startswith("applications:"):
-        fname = entry.split(":", 1)[1]
+        fname = unquote(entry.split(":", 1)[1])
         return any((d / fname).is_file() for d in app_dirs)
     if entry.startswith("file://"):
-        return pathlib.Path(entry[7:]).is_file()
+        return pathlib.Path(unquote(entry[7:])).is_file()
     return False
+def parse_blocks(text):
+    blocks = []
+    cur_head = None
+    cur_lines = []
+    for line in text.splitlines(keepends=False):
+        if line.startswith("[") and line.endswith("]"):
+            if cur_head is not None or cur_lines:
+                blocks.append((cur_head, cur_lines))
+            cur_head = line
+            cur_lines = []
+        else:
+            cur_lines.append(line)
+    if cur_head is not None or cur_lines:
+        blocks.append((cur_head, cur_lines))
+    return blocks
+def extract_launchers(text):
+    blocks = parse_blocks(text)
+    task_sections = set()
+    for head, lines in blocks:
+        if head and any(
+            l.strip() in ("plugin=org.kde.plasma.icontasks", "plugin=org.kde.plasma.taskmanager")
+            for l in lines
+        ):
+            task_sections.add(head[:-1] + "][Configuration][General]")
+            task_sections.add(head[:-1] + "][General]")
+    if not task_sections:
+        return []
+    for head, lines in blocks:
+        if head not in task_sections:
+            continue
+        for line in lines:
+            if line.startswith("launchers="):
+                entries = []
+                for raw in line.split("=", 1)[1].strip().split(","):
+                    entry = raw.strip()
+                    if entry and entry not in entries and valid(entry):
+                        entries.append(entry)
+                if entries:
+                    return entries
+    return []
 for cfg_name in sys.argv[1:]:
     cfg = pathlib.Path(cfg_name)
     if not cfg.is_file():
@@ -188,14 +240,7 @@ for cfg_name in sys.argv[1:]:
         text = cfg.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         continue
-    m = re.search(r"^launchers=(.+)$", text, re.MULTILINE)
-    if not m:
-        continue
-    entries = []
-    for raw in m.group(1).strip().split(","):
-        entry = raw.strip()
-        if entry and entry not in entries and valid(entry):
-            entries.append(entry)
+    entries = extract_launchers(text)
     if entries:
         print(",".join(entries))
         break
@@ -205,7 +250,7 @@ SAVED_LAUNCHERS_JSON="$(python3 -c 'import json,sys; print(json.dumps([x for x i
 desktop_entry_exists() {
   local entry="$1"
   local dir
-  local dirs=("${HOME}/.local/share/applications")
+  local dirs=("${DATA_HOME}/applications")
   local xdg_parts=()
   local IFS_OLD="$IFS"
   IFS=':' read -ra xdg_parts <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
@@ -215,7 +260,7 @@ desktop_entry_exists() {
   done
   dirs+=(
     "/var/lib/flatpak/exports/share/applications"
-    "${HOME}/.local/share/flatpak/exports/share/applications"
+    "${DATA_HOME}/flatpak/exports/share/applications"
     "/var/lib/snapd/desktop/applications"
   )
   for dir in "${dirs[@]}"; do

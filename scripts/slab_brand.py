@@ -160,7 +160,7 @@ def emit_icon_theme(tokens: dict[str, Any], theme_dir: Path) -> list[Path]:
         for size_dir, px in APP_SIZES:
             written.append(write_copy(tokens, theme_dir / "apps" / size_dir / f"{name}.svg", px, px))
         written.append(write_copy(tokens, theme_dir / "places" / "48" / f"{name}.svg", 48, 48))
-    hub_sizes = (16, 18, 22, 24, 32, 48)
+    hub_sizes = (16, 22, 24, 32, 48)
     for px in hub_sizes:
         written.append(write_hub_grid(tokens, theme_dir / "apps" / str(px) / "hub-grid.svg", px, px))
     written.append(write_hub_grid(tokens, theme_dir / "apps" / "scalable" / "hub-grid.svg", 48, 48))

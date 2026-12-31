@@ -38,6 +38,15 @@ KCM.SimpleKCM {
             Kirigami.FormData.label: "Weather city:"
             placeholderText: "Auto-detect via IP if empty"
         }
+        QQC2.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            font.pixelSize: 11
+            font.hintingPreference: Font.PreferDefaultHinting
+            renderType: Text.NativeRendering
+            opacity: 0.78
+            text: "Auto-location uses IP geolocation (get.geojs.io / ipwho.is) and Open-Meteo. Setting a manual city disables IP lookup."
+        }
         QQC2.SpinBox {
             id: autoReturnSpin
             Kirigami.FormData.label: "Auto-return to time (s, 0=off):"

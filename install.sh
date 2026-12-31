@@ -11,7 +11,7 @@ DIST_DIR="${SCRIPT_DIR}/dist"
 EXTRAS_DIR="${SCRIPT_DIR}/extras"
 SCRIPTS_DIR="${SCRIPT_DIR}/scripts"
 
-VERSION="1.2.5"
+VERSION="1.2.6"
 SLUG="slab-light"
 SCHEME="SlabLight"
 PROFILE_NAME="Slab Light.profile"
@@ -45,10 +45,21 @@ THEME_MODE="light"
 MODE_LIGHT=0
 MODE_DARK=0
 LAST_BACKUP_DIR=""
+CLEANUP_TMP=()
+
+cleanup_tmp() {
+  local _t
+  if [[ ${#CLEANUP_TMP[@]} -gt 0 ]]; then
+    for _t in "${CLEANUP_TMP[@]}"; do
+      [[ -n "$_t" ]] && rm -rf "$_t" 2>/dev/null || true
+    done
+  fi
+}
+trap cleanup_tmp EXIT
 
 usage() {
   cat <<EOF
-Slab KDE (slab-light / slab-dark) v${VERSION} — Neo-Brutalism KDE Plasma 6 Installer
+Slab KDE (slab-light / slab-dark) v${VERSION} - Neo-Brutalism KDE Plasma 6 Installer
 Author: Rohan Gadakh | Zero-Sudo Safe User Install
 
 Usage:
@@ -186,23 +197,59 @@ fi
 if [[ "$CUSTOM_PREFIX" -eq 1 ]]; then
   CONFIG_DIR="${PREFIX}/.config"
 fi
+GTK_STATE_DIR="${STATE_DIR}"
+if [[ "$CUSTOM_PREFIX" -eq 1 ]]; then
+  GTK_STATE_DIR="${PREFIX}/.local/state"
+fi
+
+canonical_path() {
+  local p="$1"
+  if command -v readlink >/dev/null 2>&1; then
+    readlink -f "$p" 2>/dev/null || printf '%s\n' "$p"
+  elif command -v realpath >/dev/null 2>&1; then
+    realpath "$p" 2>/dev/null || printf '%s\n' "$p"
+  else
+    printf '%s\n' "$p"
+  fi
+}
 
 IS_SANDBOX_HOME=0
 if [[ "$FORCE_LIVE_SESSION" -eq 0 ]]; then
   REAL_HOME="$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6 || true)"
-  if [[ -n "$REAL_HOME" && "$HOME" != "$REAL_HOME" ]]; then
-    IS_SANDBOX_HOME=1
+  if [[ -n "$REAL_HOME" ]]; then
+    CANON_REAL_HOME="$(canonical_path "$REAL_HOME")"
+    CANON_HOME="$(canonical_path "${HOME:-}")"
+    if [[ "$CANON_HOME" != "$CANON_REAL_HOME" ]]; then
+      IS_SANDBOX_HOME=1
+    else
+      _home_prefix="${CANON_REAL_HOME%/}"
+      for _xdg_var in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME; do
+        _xdg_val="${!_xdg_var:-}"
+        if [[ -n "$_xdg_val" ]]; then
+          _canon_xdg="$(canonical_path "$_xdg_val")"
+          case "$_canon_xdg" in
+            "$CANON_REAL_HOME"|"${_home_prefix}/"*) ;;
+            *) IS_SANDBOX_HOME=1; break ;;
+          esac
+        fi
+      done
+    fi
   fi
+fi
+
+if [[ "$WITH_SDDM" -eq 1 && ( "$CUSTOM_PREFIX" -eq 1 || "$IS_SANDBOX_HOME" -eq 1 ) ]]; then
+  echo "ERROR: --with-sddm modifies system-wide /usr/share/sddm and /etc/sddm.conf.d and cannot be used with --prefix or a sandboxed HOME/XDG environment." >&2
+  exit 2
 fi
 
 if [[ "$CUSTOM_PREFIX" -eq 0 ]]; then
   if [[ "${KDE_SESSION_VERSION:-}" == "5" ]]; then
-    echo "ERROR: Slab KDE requires KDE Plasma 6.2+ (Qt 6.7+). Detected Plasma 5 or missing Plasma 6 tools — aborting safely without modifying your system." >&2
+    echo "ERROR: Slab KDE requires KDE Plasma 6.2+ (Qt 6.7+). Detected Plasma 5 or missing Plasma 6 tools - aborting safely without modifying your system." >&2
     exit 1
   fi
   if [[ "$DRY_RUN" -eq 0 ]] && ! command -v kwriteconfig6 >/dev/null 2>&1 && ! command -v kpackagetool6 >/dev/null 2>&1; then
     if command -v kwriteconfig5 >/dev/null 2>&1 || command -v plasmashell >/dev/null 2>&1; then
-      echo "ERROR: Slab KDE requires KDE Plasma 6.2+ (Qt 6.7+). Detected Plasma 5 or missing Plasma 6 tools — aborting safely without modifying your system." >&2
+      echo "ERROR: Slab KDE requires KDE Plasma 6.2+ (Qt 6.7+). Detected Plasma 5 or missing Plasma 6 tools - aborting safely without modifying your system." >&2
       exit 1
     fi
   fi
@@ -247,6 +294,15 @@ copy_file() {
   cp -f "$src" "$dst"
 }
 
+remove_path() {
+  local target="$1"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[dry-run] rm -rf $target"
+    return 0
+  fi
+  rm -rf "$target" 2>/dev/null || true
+}
+
 preflight() {
   local missing=()
   local req
@@ -260,6 +316,7 @@ preflight() {
     "${DIST_DIR}/icons/slab-icons-light"
     "${DIST_DIR}/icons/slab-icons-dark"
     "${DIST_DIR}/kwin/tabbox/${SLUG}"
+    "${DIST_DIR}/kwin/tabbox/${DARK_SLUG}"
     "${DIST_DIR}/kwin/scripts/slab-krunner-pos"
     "${DIST_DIR}/kwin/scripts/slab-window-gaps"
     "${DIST_DIR}/color-schemes/${SCHEME}.colors"
@@ -487,6 +544,9 @@ if [[ -d "${DIST_DIR}/icons/slab-icons-dark" ]]; then
   copy_tree "${DIST_DIR}/icons/slab-icons-dark" "${PREFIX}/icons/slab-icons-dark"
 fi
 copy_tree "${DIST_DIR}/kwin/tabbox/${SLUG}" "${PREFIX}/kwin/tabbox/${SLUG}"
+if [[ -d "${DIST_DIR}/kwin/tabbox/${DARK_SLUG}" ]]; then
+  copy_tree "${DIST_DIR}/kwin/tabbox/${DARK_SLUG}" "${PREFIX}/kwin/tabbox/${DARK_SLUG}"
+fi
 copy_tree "${DIST_DIR}/kwin/scripts/slab-krunner-pos" "${PREFIX}/kwin/scripts/slab-krunner-pos"
 copy_tree "${DIST_DIR}/kwin/scripts/slab-window-gaps" "${PREFIX}/kwin/scripts/slab-window-gaps"
 copy_file "${DIST_DIR}/konsole/${SCHEME}.colorscheme" "${PREFIX}/konsole/${SCHEME}.colorscheme"
@@ -497,7 +557,7 @@ copy_tree "${DIST_DIR}/wallpapers/${SCHEME}" "${PREFIX}/wallpapers/${SCHEME}"
 if [[ -d "${DIST_DIR}/wallpapers/${DARK_SCHEME}" ]]; then
   copy_tree "${DIST_DIR}/wallpapers/${DARK_SCHEME}" "${PREFIX}/wallpapers/${DARK_SCHEME}"
 fi
-rm -rf "${PREFIX}/wallpapers/${DARK_SLUG}" 2>/dev/null || true
+remove_path "${PREFIX}/wallpapers/${DARK_SLUG}"
 copy_tree "${DIST_DIR}/Kvantum/${SCHEME}" "${CONFIG_DIR}/Kvantum/${SCHEME}"
 if [[ -d "${DIST_DIR}/Kvantum/${DARK_SCHEME}" ]]; then
   copy_tree "${DIST_DIR}/Kvantum/${DARK_SCHEME}" "${CONFIG_DIR}/Kvantum/${DARK_SCHEME}"
@@ -516,24 +576,29 @@ copy_tree "${DIST_DIR}/plasmoids/org.kde.slab.deck" "${PREFIX}/plasma/plasmoids/
 copy_tree "${DIST_DIR}/plasmoids/org.kde.slab.pager" "${PREFIX}/plasma/plasmoids/org.kde.slab.pager"
 copy_tree "${DIST_DIR}/plasmoids/org.kde.slab.hub" "${PREFIX}/plasma/plasmoids/org.kde.slab.hub"
 copy_tree "${DIST_DIR}/plasmoids/org.kde.slab.widget.clock" "${PREFIX}/plasma/plasmoids/org.kde.slab.widget.clock"
-rm -rf "${PREFIX}/plasma/plasmoids/org.kde.slab.widget.weather" 2>/dev/null || true
+remove_path "${PREFIX}/plasma/plasmoids/org.kde.slab.widget.weather"
 if [[ "$CUSTOM_PREFIX" -eq 0 ]]; then
-  rm -rf "${HOME}/.local/share/plasma/plasmoids/org.kde.slab.widget.weather" 2>/dev/null || true
+  remove_path "${HOME}/.local/share/plasma/plasmoids/org.kde.slab.widget.weather"
 fi
 copy_tree "${DIST_DIR}/plasmoids/org.kde.slab.widget.notes" "${PREFIX}/plasma/plasmoids/org.kde.slab.widget.notes"
 copy_tree "${DIST_DIR}/plasmoids/org.kde.slab.widget.media" "${PREFIX}/plasma/plasmoids/org.kde.slab.widget.media"
 copy_tree "${DIST_DIR}/plasmoids/org.kde.slab.widget.timer" "${PREFIX}/plasma/plasmoids/org.kde.slab.widget.timer"
-rm -rf "${PREFIX}/plasma/plasmoids/org.kde.slab.widget.sticker" 2>/dev/null || true
+remove_path "${PREFIX}/plasma/plasmoids/org.kde.slab.widget.sticker"
 if [[ -f "${SCRIPTS_DIR}/slab_widgets_mgr.py" ]]; then
   copy_file "${SCRIPTS_DIR}/slab_widgets_mgr.py" "${PREFIX}/slab-light/scripts/slab_widgets_mgr.py"
 fi
-rm -rf "${PREFIX}/slab-light/sticker-venv" 2>/dev/null || true
+remove_path "${PREFIX}/slab-light/sticker-venv"
 if [[ -f "${SCRIPTS_DIR}/slab_timer_state.py" ]]; then
   copy_file "${SCRIPTS_DIR}/slab_timer_state.py" "${PREFIX}/slab-light/scripts/slab_timer_state.py"
 fi
 
 if [[ -d "${DIST_DIR}/fonts" ]]; then
   copy_tree "${DIST_DIR}/fonts" "${PREFIX}/fonts/${SLUG}"
+  for _ofl in OFL-JetBrainsMono.txt OFL-PlusJakartaSans.txt; do
+    if [[ -f "${SCRIPT_DIR}/LICENSES/${_ofl}" ]]; then
+      copy_file "${SCRIPT_DIR}/LICENSES/${_ofl}" "${PREFIX}/fonts/${SLUG}/${_ofl}"
+    fi
+  done
   BUNDLED_FONTS_COPIED=1
   if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "[dry-run] chmod dirs 0755 files 0644 on ${PREFIX}/fonts/${SLUG}"
@@ -629,11 +694,16 @@ if [[ "$NO_EXTRAS" -eq 0 ]]; then
 fi
 
 ts_gtk="$(date +%Y%m%d%H%M%S)"
+if [[ "$APPLY" -eq 1 || "$CUSTOM_PREFIX" -eq 1 ]]; then
 for gtk_ver in gtk-3.0 gtk-4.0; do
   gtk_dir="${CONFIG_DIR}/${gtk_ver}"
   light_override_dst="${gtk_dir}/${SLUG}-override.css"
   dark_override_dst="${gtk_dir}/${DARK_SLUG}-override.css"
   gtk_css="${gtk_dir}/gtk.css"
+  if [[ -L "$gtk_css" ]]; then
+    echo "WARNING: $gtk_css is a symlink; skipping GTK CSS modification to protect externally managed dotfiles." >&2
+    continue
+  fi
   gtk_state="$(python3 - "$gtk_css" <<'PY'
 import re
 import sys
@@ -666,16 +736,25 @@ PY
     else
       mkdir -p "$gtk_dir"
       if [[ "$WITH_GTK_CSS" -eq 1 && "$gtk_state" == "plain" && -f "$gtk_css" ]]; then
-        cp -a "$gtk_css" "${gtk_css}.bak.${ts_gtk}"
+        _gtk_bak="${gtk_css}.bak.${ts_gtk}"
+        cp -a "$gtk_css" "$_gtk_bak"
+        mkdir -p "${GTK_STATE_DIR}/slab-light"
+        printf '%s\n' "$_gtk_bak" >> "${GTK_STATE_DIR}/slab-light/gtk_backups.list"
       fi
       python3 - "$gtk_css" "$ACTIVE_SLUG" "${gtk_dir}/colors.css" <<'PY'
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 css_path = Path(sys.argv[1])
 active_slug = sys.argv[2]
 colors_css = Path(sys.argv[3])
+if os.path.islink(css_path):
+    print(f"WARNING: {css_path} is a symlink; skipping write.", file=sys.stderr)
+    raise SystemExit(0)
+orig_mode = css_path.stat().st_mode & 0o777 if css_path.is_file() else 0o644
 content = css_path.read_text(encoding="utf-8", errors="ignore") if css_path.is_file() else ""
 marker_re = re.compile(
     r"/\* BEGIN SLAB(?: (?:LIGHT|DARK))? OVERRIDE \*/.*?/\* END SLAB(?: (?:LIGHT|DARK))? OVERRIDE \*/[ \t]*\r?\n?",
@@ -734,7 +813,18 @@ parts.extend(user_imports)
 out = "\n".join(parts)
 if body_lines:
     out += "\n\n" + "\n".join(body_lines)
-css_path.write_text(out + "\n", encoding="utf-8", newline="\n")
+tmp_fd, tmp_name = tempfile.mkstemp(prefix=".gtk.css.", dir=str(css_path.parent))
+try:
+    with os.fdopen(tmp_fd, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(out + "\n")
+    os.chmod(tmp_name, orig_mode)
+    os.replace(tmp_name, css_path)
+except Exception:
+    try:
+        os.unlink(tmp_name)
+    except OSError:
+        pass
+    raise
 PY
     fi
   elif [[ "$gtk_state" == "raw" ]]; then
@@ -742,11 +832,17 @@ PY
       echo "[dry-run] strip legacy raw Slab CSS from $gtk_css (preserving @import 'colors.css'; and user CSS)"
     else
       python3 - "$gtk_css" <<'PY'
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 css_path = Path(sys.argv[1])
+if os.path.islink(css_path):
+    print(f"WARNING: {css_path} is a symlink; skipping write.", file=sys.stderr)
+    raise SystemExit(0)
+orig_mode = css_path.stat().st_mode & 0o777 if css_path.is_file() else 0o644
 content = css_path.read_text(encoding="utf-8", errors="ignore")
 raw_end_re = re.compile(r"scrollbar slider:hover\s*\{[^}]*\}[ \t]*\r?\n?", re.S)
 colors_re = re.compile(
@@ -791,15 +887,29 @@ out = "\n".join(parts)
 if body_lines:
     out = (out + "\n\n" if out else "") + "\n".join(body_lines)
 if out.strip():
-    css_path.write_text(out + "\n", encoding="utf-8", newline="\n")
+    tmp_fd, tmp_name = tempfile.mkstemp(prefix=".gtk.css.", dir=str(css_path.parent))
+    try:
+        with os.fdopen(tmp_fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(out + "\n")
+        os.chmod(tmp_name, orig_mode)
+        os.replace(tmp_name, css_path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 else:
     css_path.unlink()
 PY
     fi
   fi
 done
+elif [[ "$WITH_GTK_CSS" -eq 1 ]]; then
+  echo "INFO: --no-apply set; skipping live GTK CSS override edits."
+fi
 
-if [[ "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 ]]; then
+if [[ "$APPLY" -eq 1 && "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 ]]; then
   CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}"
   if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "[dry-run] rm -rf ${CACHE_DIR}/plasma_theme_${SLUG}* ${CACHE_DIR}/plasma_theme_${DARK_SLUG}* ${CACHE_DIR}/plasma-svgelements*"
@@ -837,19 +947,27 @@ if [[ "$APPLY" -eq 1 ]]; then
 import configparser
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 cfg_path = Path(sys.argv[1])
 root = Path(sys.argv[2]).resolve()
 if cfg_path.is_file():
     cfg = configparser.RawConfigParser(strict=False, interpolation=None)
     cfg.optionxform = str
-    cfg.read(cfg_path, encoding="utf-8")
+    try:
+        cfg.read(cfg_path, encoding="utf-8")
+    except (configparser.Error, OSError) as exc:
+        print(f"WARNING: Could not parse {cfg_path}: {exc}", file=sys.stderr)
+        sys.exit(0)
     for section in cfg.sections():
         normalized = section if section.endswith("]") else section + "]"
         if not normalized.endswith("[Wallpaper][org.kde.image][General]"):
             continue
         image = (cfg.get(section, "Image", fallback="") or "").strip()
         if image.startswith("file://"):
-            image = image[7:]
+            raw = image[7:]
+            if raw.startswith("localhost/"):
+                raw = raw[9:]
+            image = unquote(raw)
         if not image:
             continue
         try:
@@ -890,7 +1008,7 @@ PY
     fi
     command -v kwriteconfig6 >/dev/null 2>&1 && run_cmd kwriteconfig6 --file kcminputrc --group Mouse --key cursorTheme "${ACTIVE_CURSOR}" || true
     command -v plasma-apply-cursortheme >/dev/null 2>&1 && run_cmd plasma-apply-cursortheme "${ACTIVE_CURSOR}" || true
-    command -v kwriteconfig6 >/dev/null 2>&1 && run_cmd kwriteconfig6 --file kwinrc --group TabBox --key LayoutName "${SLUG}" || true
+    command -v kwriteconfig6 >/dev/null 2>&1 && run_cmd kwriteconfig6 --file kwinrc --group TabBox --key LayoutName "${ACTIVE_SLUG}" || true
     command -v kwriteconfig6 >/dev/null 2>&1 && run_cmd kwriteconfig6 --file kwinrc --group Plugins --key slab-krunner-posEnabled true || true
     command -v kwriteconfig6 >/dev/null 2>&1 && run_cmd kwriteconfig6 --file kwinrc --group Plugins --key slab-window-gapsEnabled true || true
     command -v kwriteconfig6 >/dev/null 2>&1 && run_cmd kwriteconfig6 --file plasmanotifyrc --group Notifications --key PopupPosition TopRight || true
@@ -961,7 +1079,11 @@ PY
       echo "Rebuilding primary-screen panels (backup snapshot: ${LAST_BACKUP_DIR:-${BASELINE_DIR}})..."
       if [[ "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 && "$DRY_RUN" -eq 0 ]] && command -v systemctl >/dev/null 2>&1; then
         command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
-        for _slu in $(systemctl --user list-units 'app-plasmashell@*.service' --no-legend --plain 2>/dev/null | awk '{print $1}'); do systemctl --user restart "$_slu" >/dev/null 2>&1 || true; done
+        _slu_list="$(systemctl --user list-units 'app-plasmashell@*.service' --no-legend --plain 2>/dev/null | awk '{print $1}' || true)"
+        while IFS= read -r _slu; do
+          [[ -n "$_slu" ]] || continue
+          systemctl --user restart "$_slu" >/dev/null 2>&1 || true
+        done <<< "$_slu_list"
         systemctl --user restart plasma-plasmashell.service >/dev/null 2>&1 || true
         _qdbus_wait="$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || true)"
         if [[ -n "$_qdbus_wait" ]]; then
@@ -982,44 +1104,96 @@ PY
     if command -v kwriteconfig6 >/dev/null 2>&1; then
       run_cmd kwriteconfig6 --file kwinrc --group Plugins --key slidingpopupsEnabled true
       run_cmd kwriteconfig6 --file kwinrc --group Plugins --key fadingpopupsEnabled --delete
-      run_cmd kwriteconfig6 --file kwinrc --group Effect-slidingpopups --key SlideInTime 180
-      run_cmd kwriteconfig6 --file kwinrc --group Effect-slidingpopups --key SlideOutTime 140
+      run_cmd kwriteconfig6 --file kwinrc --group Effect-slidingpopups --key SlideInTime 220
+      run_cmd kwriteconfig6 --file kwinrc --group Effect-slidingpopups --key SlideOutTime 160
     fi
 
     if command -v qdbus6 >/dev/null 2>&1; then
       run_quiet qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect slidingpopups
       run_quiet qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect slidingpopups
-      run_quiet qdbus6 org.kde.KWin /KWin reconfigure
+      run_quiet qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure
     elif command -v qdbus-qt6 >/dev/null 2>&1; then
       run_quiet qdbus-qt6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect slidingpopups
       run_quiet qdbus-qt6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect slidingpopups
-      run_quiet qdbus-qt6 org.kde.KWin /KWin reconfigure
+      run_quiet qdbus-qt6 org.kde.KWin /KWin org.kde.KWin.reconfigure
     elif command -v qdbus >/dev/null 2>&1; then
       run_quiet qdbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect slidingpopups
       run_quiet qdbus org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect slidingpopups
-      run_quiet qdbus org.kde.KWin /KWin reconfigure
+      run_quiet qdbus org.kde.KWin /KWin org.kde.KWin.reconfigure
     fi
   fi
 fi
 
+install_sddm_theme_atomic() {
+  local src="$1"
+  local name="$2"
+  local dst="/usr/share/sddm/themes/${name}"
+  local stage old_dir
+  stage="$(sudo mktemp -d "/usr/share/sddm/themes/.${name}.staging.XXXXXX")"
+  old_dir=""
+  if ! sudo cp -r --no-preserve=mode,ownership "${src}/." "$stage/"; then
+    sudo rm -rf "$stage"
+    return 1
+  fi
+  if ! sudo chown -R root:root "$stage" \
+    || ! sudo find "$stage" -type d -exec chmod 0755 {} + \
+    || ! sudo find "$stage" -type f -exec chmod 0644 {} +; then
+    sudo rm -rf "$stage"
+    return 1
+  fi
+  if sudo test -e "$dst" || sudo test -L "$dst"; then
+    old_dir="/usr/share/sddm/themes/.${name}.old.$$.$(date +%s)"
+    sudo mv "$dst" "$old_dir"
+  fi
+  if ! sudo mv "$stage" "$dst"; then
+    if [[ -n "$old_dir" ]] && sudo test -e "$old_dir"; then
+      sudo mv "$old_dir" "$dst" || true
+    fi
+    sudo rm -rf "$stage"
+    return 1
+  fi
+  if [[ -n "$old_dir" ]]; then
+    sudo rm -rf "$old_dir"
+  fi
+}
+
 if [[ "$WITH_SDDM" -eq 1 ]]; then
   echo "Installing opt-in SDDM login theme..."
+  PLASMALOGIN_ACTIVE=0
+  if command -v systemctl >/dev/null 2>&1; then
+    if systemctl is-active --quiet plasmalogin.service 2>/dev/null || systemctl is-enabled --quiet plasmalogin.service 2>/dev/null; then
+      PLASMALOGIN_ACTIVE=1
+    fi
+  fi
   SDDM_BIN="$(command -v sddm || true)"
+  if [[ -z "$SDDM_BIN" ]]; then
+    for _scand in /usr/bin/sddm /usr/sbin/sddm; do
+      if [[ -x "$_scand" ]]; then
+        SDDM_BIN="$_scand"
+        break
+      fi
+    done
+  fi
+  if [[ "$PLASMALOGIN_ACTIVE" -eq 0 && -z "$SDDM_BIN" ]] && command -v plasmalogin >/dev/null 2>&1; then
+    PLASMALOGIN_ACTIVE=1
+  fi
   SDDM_QT6=0
-  if command -v sddm-greeter-qt6 >/dev/null 2>&1; then
-    SDDM_QT6=1
-  elif [[ -n "$SDDM_BIN" ]]; then
-    if sddm --version 2>/dev/null | grep -qiE 'qt[[:space:]]*6|qt6'; then
+  if [[ "$PLASMALOGIN_ACTIVE" -eq 0 ]]; then
+    if command -v sddm-greeter-qt6 >/dev/null 2>&1; then
       SDDM_QT6=1
-    elif ldd "$SDDM_BIN" 2>/dev/null | grep -q 'Qt6'; then
-      SDDM_QT6=1
+    elif [[ -n "$SDDM_BIN" ]]; then
+      if "$SDDM_BIN" --version 2>/dev/null | grep -qiE 'qt[[:space:]]*6|qt6'; then
+        SDDM_QT6=1
+      elif ldd "$SDDM_BIN" 2>/dev/null | grep -q 'Qt6'; then
+        SDDM_QT6=1
+      fi
     fi
   fi
   SDDM_TARGET_RO="$(python3 -c 'import os; p="/usr/share/sddm/themes" if os.path.exists("/usr/share/sddm/themes") else "/usr"; print(1 if (os.statvfs(p).f_flag & os.ST_RDONLY) else 0)' 2>/dev/null || echo 0)"
   if [[ "$SDDM_TARGET_RO" -eq 1 ]]; then
     echo "WARNING: /usr is mounted read-only (immutable distro such as Kinoite/Bazzite/SteamOS); skipping system-wide SDDM theme install." >&2
-  elif [[ -z "$SDDM_BIN" ]] && { command -v plasmalogin >/dev/null 2>&1 || (command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet plasmalogin.service 2>/dev/null); }; then
-    echo "INFO: Plasma Login Manager (plasmalogin) is active; skipping SDDM theme install." >&2
+  elif [[ "$PLASMALOGIN_ACTIVE" -eq 1 ]]; then
+    echo "INFO: Plasma Login Manager (plasmalogin) is active/enabled; skipping SDDM theme install." >&2
   elif [[ -z "$SDDM_BIN" ]]; then
     echo "WARNING: SDDM is not installed (GDM/LightDM?); skipping SDDM theme install." >&2
   elif [[ "$SDDM_QT6" -ne 1 ]]; then
@@ -1028,10 +1202,8 @@ if [[ "$WITH_SDDM" -eq 1 ]]; then
     echo "[dry-run] sudo install -d -m 0755 /usr/share/sddm/themes /etc/sddm.conf.d"
     echo "[dry-run] backup and remove legacy /etc/sddm.conf.d/10-slab.conf if present"
     echo "[dry-run] backup and remove legacy /etc/sddm.conf.d/slab-light.conf if present"
-    echo "[dry-run] sudo rm -rf /usr/share/sddm/themes/${SLUG}"
-    echo "[dry-run] sudo cp -r --no-preserve=mode,ownership ${DIST_DIR}/sddm/${SLUG} /usr/share/sddm/themes/${SLUG}"
-    echo "[dry-run] sudo chown -R root:root /usr/share/sddm/themes/${SLUG} && chmod dirs 0755 files 0644"
-    echo "[dry-run] sudo cp -r ${DIST_DIR}/sddm/${DARK_SLUG} /usr/share/sddm/themes/${DARK_SLUG} with 0755/0644 modes"
+    echo "[dry-run] atomically stage and swap ${DIST_DIR}/sddm/${SLUG} -> /usr/share/sddm/themes/${SLUG} (root:root 0755/0644)"
+    echo "[dry-run] atomically stage and swap ${DIST_DIR}/sddm/${DARK_SLUG} -> /usr/share/sddm/themes/${DARK_SLUG} (root:root 0755/0644)"
     echo "[dry-run] if /etc/sddm.conf.d/kde_settings.conf exists: backup to kde_settings.conf.bak.* and update [Theme] Current=${ACTIVE_SLUG} in place; else write /etc/sddm.conf.d/zz-slab.conf with mode 0644"
     echo "[dry-run] check /etc/sddm.conf and later /etc/sddm.conf.d/*.conf for overriding Current= or InputMethod="
   else
@@ -1051,17 +1223,9 @@ if [[ "$WITH_SDDM" -eq 1 ]]; then
       sudo rm -f /etc/sddm.conf.d/slab-light.conf
       echo "Backed up and removed legacy SDDM config to $SDDM_LEGACY_BAK"
     fi
-    sudo rm -rf "/usr/share/sddm/themes/${SLUG}"
-    sudo cp -r --no-preserve=mode,ownership "${DIST_DIR}/sddm/${SLUG}" "/usr/share/sddm/themes/${SLUG}"
-    sudo chown -R root:root "/usr/share/sddm/themes/${SLUG}"
-    sudo find "/usr/share/sddm/themes/${SLUG}" -type d -exec chmod 0755 {} +
-    sudo find "/usr/share/sddm/themes/${SLUG}" -type f -exec chmod 0644 {} +
+    install_sddm_theme_atomic "${DIST_DIR}/sddm/${SLUG}" "${SLUG}"
     if [[ -d "${DIST_DIR}/sddm/${DARK_SLUG}" ]]; then
-      sudo rm -rf "/usr/share/sddm/themes/${DARK_SLUG}"
-      sudo cp -r --no-preserve=mode,ownership "${DIST_DIR}/sddm/${DARK_SLUG}" "/usr/share/sddm/themes/${DARK_SLUG}"
-      sudo chown -R root:root "/usr/share/sddm/themes/${DARK_SLUG}"
-      sudo find "/usr/share/sddm/themes/${DARK_SLUG}" -type d -exec chmod 0755 {} +
-      sudo find "/usr/share/sddm/themes/${DARK_SLUG}" -type f -exec chmod 0644 {} +
+      install_sddm_theme_atomic "${DIST_DIR}/sddm/${DARK_SLUG}" "${DARK_SLUG}"
     fi
     SDDM_ACTIVE_CONF=""
     if sudo test -f /etc/sddm.conf.d/kde_settings.conf; then
@@ -1071,6 +1235,7 @@ if [[ "$WITH_SDDM" -eq 1 ]]; then
       echo "Backed up existing SDDM config to $SDDM_KDE_BAK"
       SDDM_CONF_SRC="$(mktemp)"
       SDDM_CONF_TMP="$(mktemp)"
+      CLEANUP_TMP+=("$SDDM_CONF_SRC" "$SDDM_CONF_TMP")
       sudo cat /etc/sddm.conf.d/kde_settings.conf > "$SDDM_CONF_SRC"
       python3 - "$SDDM_CONF_SRC" "$SDDM_CONF_TMP" "${ACTIVE_SLUG}" <<'PY'
 import re
@@ -1126,6 +1291,7 @@ PY
         echo "Backed up existing SDDM config to $SDDM_ZZ_BAK"
       fi
       SDDM_CONF_TMP="$(mktemp)"
+      CLEANUP_TMP+=("$SDDM_CONF_TMP")
       printf "[Theme]\nCurrent=%s\n" "${ACTIVE_SLUG}" > "$SDDM_CONF_TMP"
       sudo install -m 0644 "$SDDM_CONF_TMP" /etc/sddm.conf.d/zz-slab.conf
       rm -f "$SDDM_CONF_TMP"
@@ -1164,12 +1330,16 @@ if [[ "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 && "$DRY_RUN" -eq 0 ]];
   fi
 fi
 
-if [[ "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 && "$DRY_RUN" -eq 0 ]] && command -v systemctl >/dev/null 2>&1; then
-  for _slu in $(systemctl --user list-units 'app-plasmashell@*.service' --no-legend --plain 2>/dev/null | awk '{print $1}'); do systemctl --user restart "$_slu" >/dev/null 2>&1 || true; done
+if [[ "$APPLY" -eq 1 && "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 && "$DRY_RUN" -eq 0 ]] && command -v systemctl >/dev/null 2>&1; then
+  _slu_list="$(systemctl --user list-units 'app-plasmashell@*.service' --no-legend --plain 2>/dev/null | awk '{print $1}' || true)"
+  while IFS= read -r _slu; do
+    [[ -n "$_slu" ]] || continue
+    systemctl --user restart "$_slu" >/dev/null 2>&1 || true
+  done <<< "$_slu_list"
   systemctl --user restart plasma-plasmashell.service >/dev/null 2>&1 || true
 fi
 
-if [[ "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 && "$DRY_RUN" -eq 0 ]] && command -v kbuildsycoca6 >/dev/null 2>&1; then
+if [[ "$APPLY" -eq 1 && "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 && "$DRY_RUN" -eq 0 ]] && command -v kbuildsycoca6 >/dev/null 2>&1; then
   kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 fi
 

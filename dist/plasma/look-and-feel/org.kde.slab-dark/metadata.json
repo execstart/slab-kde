@@ -8,11 +8,11 @@
       }
     ],
     "Category": "",
-    "Description": "Neo-Brutalist Warm Risograph Paper Global Theme for KDE Plasma 6",
+    "Description": "Neo-Brutalist Warm Obsidian Global Theme for KDE Plasma 6",
     "Id": "org.kde.slab-dark",
     "License": "GPL-3.0-or-later",
     "Name": "Slab Dark",
-    "Version": "1.2.5",
+    "Version": "1.2.6",
     "Website": "https://github.com/rohangadakh/slab-kde"
   },
   "Keywords": "Desktop;Workspace;Appearance;Look and Feel;Neo-Brutalism;Slab;Dark;Splash;Lock;",

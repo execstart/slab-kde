@@ -187,7 +187,7 @@ def _dispatch_notification(ev_date: str, ev_time: str, title: str) -> bool:
     if ns_bin:
         try:
             res = subprocess.run(
-                [ns_bin, "-a", "Slab Calendar", "-i", "view-calendar-upcoming-events", summary, body],
+                [ns_bin, "-a", "Slab Calendar", "-i", "view-calendar-upcoming-events", "--", summary, body],
                 capture_output=True,
                 text=True,
                 timeout=2.0,
@@ -266,6 +266,8 @@ def _run_check_due(args: list[str]) -> dict[str, Any]:
         events = _load_events()
         day_list = events.get(now_date, [])
         due: list[dict[str, str]] = []
+        changed = False
+        max_attempts = 3
         for ev in day_list:
             if bool(ev.get("notified", False)):
                 continue
@@ -283,12 +285,19 @@ def _run_check_due(args: list[str]) -> dict[str, Any]:
                 if notify:
                     if _dispatch_notification(item["date"], item["time"], item["title"]):
                         ev["notified"] = True
+                        ev.pop("notify_attempts", None)
                         dispatched += 1
                     else:
+                        attempts = int(ev.get("notify_attempts", 0) or 0) + 1
+                        ev["notify_attempts"] = attempts
                         failed += 1
+                        if attempts >= max_attempts:
+                            ev["notified"] = True
+                    changed = True
                 else:
                     ev["notified"] = True
-        if due and not dry_run:
+                    changed = True
+        if changed and not dry_run:
             _atomic_write_json(EVENTS_FILE, events)
 
     result: dict[str, Any] = {"due": due, "count": len(due)}
@@ -301,7 +310,7 @@ def _run_check_due(args: list[str]) -> dict[str, Any]:
 def main(argv: list[str]) -> int:
     if argv and argv[0] in ("-h", "--help", "help"):
         print("Usage: slab_planner.py [command] [args]")
-        print("Commands: load|list|get-tasks, check-due [now_ms], add-task <text>, toggle-task <id>, delete-task <id>, add-event <date> <HH:MM> <title>, delete-event <date> <id>")
+        print("Commands: load|list|get-tasks, check-due [now_ms], add-task <text>, toggle-task <id>, delete-task <id>, clear-done, add-event <date> <HH:MM> <title>, delete-event <date> <id>")
         return 0
     if not argv or argv[0] in ("load", "list", "get-tasks"):
         print(json.dumps(_full_payload()))
@@ -339,6 +348,10 @@ def main(argv: list[str]) -> int:
         tid = argv[1].strip()
         with _data_lock():
             tasks = [t for t in _load_tasks() if str(t.get("id", "")) != tid]
+            _atomic_write_json(TASKS_FILE, tasks)
+    elif cmd == "clear-done":
+        with _data_lock():
+            tasks = [t for t in _load_tasks() if not bool(t.get("done", False))]
             _atomic_write_json(TASKS_FILE, tasks)
     elif cmd == "add-event" and len(argv) >= 4:
         date_key = argv[1].strip()

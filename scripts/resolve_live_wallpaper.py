@@ -111,27 +111,19 @@ def _resolve_package_or_file(p: Path) -> Path | None:
     return None
 
 
-def _query_plasmashell_wallpaper() -> str | None:
-    for qbin in ("qdbus6", "qdbus-qt6", "qdbus"):
-        try:
-            out = subprocess.check_output(
-                [qbin, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.wallpaper", "0"],
-                text=True,
-                stderr=subprocess.DEVNULL,
-                timeout=2.0,
-            )
-            for line in out.splitlines():
-                m = re.match(r"^\s*(?:Image|Slide)\s*[:=]\s*(.+)$", line)
-                if m:
-                    val = m.group(1).strip()
-                    if val:
-                        return val
-        except Exception:
-            continue
-    return None
+_DESKTOP_CONTAINMENT_RE = re.compile(r"^\[Containments\]\[(\d+)\]$")
+_WALLPAPER_SECTION_RE = re.compile(r"^\[Containments\]\[(\d+)\]\[Wallpaper\]\[(org\.kde\.image|org\.kde\.slideshow)\]\[General\]$")
+_DESKTOP_PLUGINS = {"org.kde.plasma.folder", "org.kde.plasma.desktop"}
 
 
-def _query_appletsrc_wallpaper() -> str | None:
+def _normalize_section(sec: str) -> str:
+    normalized = sec if sec.startswith("[") else "[" + sec
+    if not normalized.endswith("]"):
+        normalized += "]"
+    return normalized
+
+
+def _read_appletsrc() -> configparser.ConfigParser | None:
     cfg_path = _xdg_dir("XDG_CONFIG_HOME", Path.home() / ".config") / "plasma-org.kde.plasma.desktop-appletsrc"
     if not cfg_path.is_file():
         return None
@@ -141,21 +133,105 @@ def _query_appletsrc_wallpaper() -> str | None:
         cp.read(cfg_path, encoding="utf-8")
     except Exception:
         return None
+    return cp
+
+
+def _desktop_containment_ids(cp: configparser.ConfigParser | None = None) -> list[str]:
+    if cp is None:
+        cp = _read_appletsrc()
+    if cp is None:
+        return []
+    found: list[tuple[int, int, str]] = []
     for sec in cp.sections():
-        normalized = sec if sec.startswith("[") else "[" + sec + "]"
-        if not normalized.endswith("]"):
-            normalized += "]"
-        if normalized.endswith("[Wallpaper][org.kde.image][General]") and cp.has_option(sec, "Image"):
+        m = _DESKTOP_CONTAINMENT_RE.match(_normalize_section(sec))
+        if not m:
+            continue
+        plugin = cp.get(sec, "plugin", fallback="").strip()
+        if plugin not in _DESKTOP_PLUGINS:
+            continue
+        cid = m.group(1)
+        try:
+            screen_num = int(cp.get(sec, "lastScreen", fallback="999").strip())
+        except ValueError:
+            screen_num = 999
+        if screen_num < 0:
+            screen_num = 999
+        found.append((screen_num, int(cid), cid))
+    found.sort(key=lambda item: (item[0], item[1]))
+    return [cid for _, _, cid in found]
+
+
+def _value_resolves(raw: str) -> bool:
+    p = _clean_path(raw)
+    if p is None:
+        return False
+    resolved = _resolve_package_or_file(p)
+    return resolved is not None and resolved.is_file()
+
+
+def _query_plasmashell_wallpaper() -> str | None:
+    containment_ids = _desktop_containment_ids() or ["0"]
+    first_nonempty: str | None = None
+    for qbin in ("qdbus6", "qdbus-qt6", "qdbus"):
+        for cid in containment_ids:
+            try:
+                out = subprocess.check_output(
+                    [qbin, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.wallpaper", cid],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2.0,
+                )
+                for line in out.splitlines():
+                    m = re.match(r"^\s*(?:Image|Slide)\s*[:=]\s*(.+)$", line)
+                    if m:
+                        val = m.group(1).strip()
+                        if val:
+                            if _value_resolves(val):
+                                return val
+                            if first_nonempty is None:
+                                first_nonempty = val
+            except Exception:
+                continue
+        if first_nonempty is not None:
+            return first_nonempty
+    return first_nonempty
+
+
+def _query_appletsrc_wallpaper() -> str | None:
+    cp = _read_appletsrc()
+    if cp is None:
+        return None
+    desktop_ids = _desktop_containment_ids(cp)
+    desktop_set = set(desktop_ids)
+    rank = {cid: idx for idx, cid in enumerate(desktop_ids)}
+    candidates: list[tuple[int, int, str]] = []
+    for sec in cp.sections():
+        m = _WALLPAPER_SECTION_RE.match(_normalize_section(sec))
+        if not m:
+            continue
+        cid, plugin = m.group(1), m.group(2)
+        if desktop_set and cid not in desktop_set:
+            continue
+        val = ""
+        if plugin == "org.kde.image" and cp.has_option(sec, "Image"):
             val = cp.get(sec, "Image").strip()
-            if val:
-                return val
-        if normalized.endswith("[Wallpaper][org.kde.slideshow][General]"):
+        elif plugin == "org.kde.slideshow":
             for key in ("Image", "SlidePaths"):
                 if cp.has_option(sec, key):
-                    val = cp.get(sec, key).split(",")[0].strip()
-                    if val:
-                        return val
-    return None
+                    part = cp.get(sec, key).split(",")[0].strip()
+                    if part:
+                        val = part
+                        break
+        if val:
+            candidates.append((rank.get(cid, 999), int(cid), val))
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    first_nonempty: str | None = None
+    for _, _, val in candidates:
+        if _value_resolves(val):
+            return val
+        if first_nonempty is None:
+            first_nonempty = val
+    return first_nonempty
 
 
 def resolve_live_wallpaper_path() -> Path | None:

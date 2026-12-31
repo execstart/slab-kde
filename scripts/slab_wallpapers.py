@@ -28,7 +28,7 @@ CURATED_SYSTEM = [
     ("ScarletTree", "Scarlet Tree"),
 ]
 SLAB_NAMES = ("slab-light-studio-4k.png", "slab-light-editorial-4k.png")
-SLAB_DARK_NAMES = ("slab-dark-studio-4k.png",)
+SLAB_DARK_NAMES = ("slab-dark-studio-4k.png", "slab-dark-editorial-4k.png")
 _ACTIVE_SECTION_RE = re.compile(r"^\[Containments\]\[\d+\]\[Wallpaper\]\[org\.kde\.image\]\[General\]$")
 
 
@@ -210,6 +210,41 @@ def _with_urls(entry: dict[str, Any]) -> dict[str, Any]:
     return entry
 
 
+def _ensure_safe_thumb_dir(thumb_dir: Path) -> bool:
+    cache_home = _xdg_dir("XDG_CACHE_HOME", _home() / ".cache")
+    try:
+        cache_home.mkdir(parents=True, exist_ok=True)
+        cst = os.lstat(cache_home)
+    except OSError:
+        return False
+    if stat.S_ISLNK(cst.st_mode) or not stat.S_ISDIR(cst.st_mode) or cst.st_uid != os.getuid():
+        return False
+    try:
+        rel_parts = thumb_dir.relative_to(cache_home).parts
+    except ValueError:
+        return False
+    cur = cache_home
+    for idx, part in enumerate(rel_parts):
+        cur = cur / part
+        try:
+            st = os.lstat(cur)
+        except FileNotFoundError:
+            try:
+                cur.mkdir(mode=0o700 if idx == len(rel_parts) - 1 else 0o755)
+                st = os.lstat(cur)
+            except OSError:
+                return False
+        except OSError:
+            return False
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+            return False
+    try:
+        os.chmod(thumb_dir, 0o700)
+    except OSError:
+        return False
+    return True
+
+
 def _thumb_for(path_str: str) -> str:
     try:
         src = Path(path_str)
@@ -217,7 +252,8 @@ def _thumb_for(path_str: str) -> str:
             return path_str
         st = src.stat()
         key = hashlib.sha1(f"{src.resolve()}|{st.st_size}|{int(st.st_mtime)}".encode("utf-8")).hexdigest()[:20]
-        dst = _thumb_dir() / f"{key}.jpg"
+        thumb_dir = _thumb_dir()
+        dst = thumb_dir / f"{key}.jpg"
         try:
             dst_st = os.lstat(dst)
             if (
@@ -229,10 +265,10 @@ def _thumb_for(path_str: str) -> str:
                 return str(dst)
         except FileNotFoundError:
             pass
+        if not _ensure_safe_thumb_dir(thumb_dir):
+            return path_str
         from PIL import Image
 
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        os.chmod(dst.parent, 0o700)
         with Image.open(src) as im:
             thumb = im.convert("RGB")
             thumb.thumbnail((480, 320), Image.LANCZOS)
@@ -248,8 +284,12 @@ def _thumb_for(path_str: str) -> str:
                 except OSError:
                     pass
                 raise
-        if dst.is_file():
-            return str(dst)
+        try:
+            dst_st = os.lstat(dst)
+            if stat.S_ISREG(dst_st.st_mode) and not stat.S_ISLNK(dst_st.st_mode):
+                return str(dst)
+        except OSError:
+            pass
     except Exception:
         pass
     return path_str
@@ -265,7 +305,7 @@ def _parse_size(name: str) -> tuple[int, int]:
 def _best_image(img_dir: Path) -> Path | None:
     if not img_dir.is_dir():
         return None
-    candidates = [f for f in img_dir.iterdir() if f.is_file() and f.suffix.lower() in IMG_EXTS | {".svg"}]
+    candidates = [f for f in img_dir.iterdir() if f.is_file() and f.suffix.lower() in IMG_EXTS]
     if not candidates:
         return None
 
@@ -274,7 +314,11 @@ def _best_image(img_dir: Path) -> Path | None:
         area = w * h
         landscape = 1 if w >= h else 0
         exact = 1 if (w, h) == (1920, 1080) else 0
-        return (area, exact, landscape, f.stat().st_size, f.name)
+        try:
+            size = f.stat().st_size
+        except OSError:
+            size = 0
+        return (area, exact, landscape, size, f.name)
 
     return max(candidates, key=score)
 
@@ -288,7 +332,8 @@ def _screenshot_for(bundle: Path) -> Path | None:
 
 
 def _system_roots() -> list[Path]:
-    roots: list[Path] = [Path("/usr/share/wallpapers"), _home() / ".local" / "share" / "wallpapers"]
+    data_home = _xdg_dir("XDG_DATA_HOME", _home() / ".local" / "share")
+    roots: list[Path] = [Path("/usr/share/wallpapers"), data_home / "wallpapers"]
     for entry in os.environ.get("XDG_DATA_DIRS", "").split(":"):
         entry = entry.strip()
         if entry:
@@ -304,7 +349,8 @@ def _system_roots() -> list[Path]:
 
 
 def _slab_studio_path() -> str:
-    slab_dirs: list[Path] = [_home() / ".local" / "share" / "wallpapers" / "SlabLight"]
+    data_home = _xdg_dir("XDG_DATA_HOME", _home() / ".local" / "share")
+    slab_dirs: list[Path] = [data_home / "wallpapers" / "SlabLight"]
     for parent in Path(__file__).resolve().parents:
         slab_dirs.append(parent / "dist" / "wallpapers" / "SlabLight")
         slab_dirs.append(parent / "wallpapers" / "SlabLight")
@@ -325,7 +371,8 @@ def _slab_studio_path() -> str:
 
 
 def _slab_dark_path() -> str:
-    slab_dirs: list[Path] = [_home() / ".local" / "share" / "wallpapers" / "SlabDark", _home() / ".local" / "share" / "wallpapers" / "slab-dark"]
+    data_home = _xdg_dir("XDG_DATA_HOME", _home() / ".local" / "share")
+    slab_dirs: list[Path] = [data_home / "wallpapers" / "SlabDark", data_home / "wallpapers" / "slab-dark"]
     for parent in Path(__file__).resolve().parents:
         slab_dirs.append(parent / "dist" / "wallpapers" / "SlabDark")
         slab_dirs.append(parent / "dist" / "wallpapers" / "slab-dark")
@@ -336,10 +383,9 @@ def _slab_dark_path() -> str:
             if cand.is_file():
                 return str(cand.resolve())
     for folder in slab_dirs:
-        for name in SLAB_DARK_NAMES:
-            cand = folder / "contents" / "images" / "1920x1080.png"
-            if folder.is_dir() and cand.is_file() and ("SlabDark" in str(folder) or "slab-dark" in str(folder)):
-                return str(cand.resolve())
+        cand = folder / "contents" / "images" / "1920x1080.png"
+        if folder.is_dir() and cand.is_file() and ("SlabDark" in str(folder) or "slab-dark" in str(folder)):
+            return str(cand.resolve())
     return ""
 
 
@@ -470,6 +516,44 @@ def _find_entry(pool: list[dict[str, Any]], ref: str) -> dict[str, Any] | None:
     return None
 
 
+def _pager_refresh_js() -> str:
+    return (
+        "try {"
+        "  var stamp = String(Date.now());"
+        "  var containers = [];"
+        "  if (typeof panels === 'function') containers = containers.concat(panels());"
+        "  if (typeof desktops === 'function') containers = containers.concat(desktops());"
+        "  for (var ci = 0; ci < containers.length; ci++) {"
+        "    var ws = containers[ci].widgets ? containers[ci].widgets() : [];"
+        "    for (var wi = 0; wi < ws.length; wi++) {"
+        "      var w = ws[wi];"
+        "      if (w && w.type === 'org.kde.slab.pager') {"
+        "        w.currentConfigGroup = ['Configuration', 'General'];"
+        "        w.writeConfig('wallpaperStamp', stamp);"
+        "        if (typeof w.reloadConfig === 'function') w.reloadConfig();"
+        "      }"
+        "    }"
+        "  }"
+        "} catch (e) {}"
+    )
+
+
+def _notify_pager_refresh(qdbus: str | None) -> None:
+    if not qdbus:
+        return
+    try:
+        subprocess.run(
+            [qdbus, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", _pager_refresh_js()],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=False,
+            env={**os.environ, "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8"},
+        )
+    except Exception:
+        pass
+
+
 def _wallpaper_js(uri: str) -> str:
     return (
         "var allDesktops = desktops();"
@@ -478,7 +562,9 @@ def _wallpaper_js(uri: str) -> str:
         "  d.wallpaperPlugin = 'org.kde.image';"
         "  d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];"
         "  d.writeConfig('Image', " + json.dumps(uri) + ");"
+        "  d.reloadConfig();"
         "}"
+        + _pager_refresh_js()
     )
 
 
@@ -489,6 +575,7 @@ def _apply_wallpaper(target_path: str, dry_run: bool = False) -> tuple[bool, str
     rp = str(p.resolve())
     if dry_run:
         return True, rp
+    qdbus = _qdbus_bin()
     if shutil.which("plasma-apply-wallpaperimage"):
         try:
             proc = subprocess.run(
@@ -497,16 +584,16 @@ def _apply_wallpaper(target_path: str, dry_run: bool = False) -> tuple[bool, str
                 text=True,
                 timeout=12.0,
                 check=False,
-                env={**os.environ, "LC_ALL": "C", "LANG": "C"},
+                env={**os.environ, "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8"},
             )
             if proc.returncode == 0:
+                _notify_pager_refresh(qdbus)
                 return True, rp
             last_err = proc.stderr.strip() or proc.stdout.strip()
         except Exception as exc:
             last_err = str(exc)
     else:
         last_err = ""
-    qdbus = _qdbus_bin()
     if qdbus:
         uri = Path(rp).resolve().as_uri()
         js = _wallpaper_js(uri)
@@ -517,7 +604,7 @@ def _apply_wallpaper(target_path: str, dry_run: bool = False) -> tuple[bool, str
                 text=True,
                 timeout=8.0,
                 check=False,
-                env={**os.environ, "LC_ALL": "C", "LANG": "C"},
+                env={**os.environ, "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8"},
             )
             if proc.returncode == 0:
                 return True, rp
@@ -576,7 +663,8 @@ def _roll_daily(state: dict[str, Any], today_str: str, dry_run: bool, force: boo
         return payload
     state["current_wallpaper_id"] = str(nxt["id"])
     state["last_shuffled_date"] = today_str
-    _save_state(state)
+    if not dry_run:
+        _save_state(state)
     payload = _state_payload(state)
     payload.update(
         {
@@ -646,7 +734,8 @@ def _pick_file_dialog() -> tuple[bool, str, str]:
             picked = proc.stdout.strip()
             if proc.returncode == 0 and picked:
                 return False, picked, ""
-            return True, "", ""
+            if proc.returncode == 0 or not proc.stderr.strip():
+                return True, "", ""
         except Exception:
             pass
     zenity = shutil.which("zenity")
@@ -662,7 +751,8 @@ def _pick_file_dialog() -> tuple[bool, str, str]:
             picked = proc.stdout.strip()
             if proc.returncode == 0 and picked:
                 return False, picked, ""
-            return True, "", ""
+            if proc.returncode == 0 or not proc.stderr.strip():
+                return True, "", ""
         except Exception:
             pass
     missing_err = "Install kdialog or zenity to add custom wallpapers."
@@ -752,12 +842,16 @@ def main(argv: list[str]) -> int:
             print(json.dumps({"ok": False, "error": "Usage: set-shuffle on|off"}))
             return 1
         state["shuffle_enabled"] = positional[0] == "on"
-        _save_state(state)
+        if not dry_run:
+            _save_state(state)
         if state["shuffle_enabled"]:
             payload = _roll_daily(state, _today_str(flags), dry_run, force=False)
             print(json.dumps(payload))
             return 0 if payload.get("ok", False) else 1
-        print(json.dumps(_state_payload(state)))
+        payload = _state_payload(state)
+        if dry_run:
+            payload["dry_run"] = True
+        print(json.dumps(payload))
         return 0
     if cmd == "shuffle-now":
         payload = _roll_daily(state, _today_str(flags), dry_run, force=True)
@@ -778,6 +872,11 @@ def main(argv: list[str]) -> int:
         print(json.dumps(payload))
         return 0 if payload.get("ok", False) else 1
     if cmd == "add-dialog":
+        if dry_run:
+            payload = _state_payload(state)
+            payload.update({"ok": True, "dry_run": True})
+            print(json.dumps(payload))
+            return 0
         cancelled, picked, pick_err = _pick_file_dialog()
         if cancelled:
             payload = _state_payload(state)

@@ -73,7 +73,7 @@ def _render_weather_icon(kind: str, c: dict[str, str], outline: bool = False) ->
 
     root = _new_weather_svg()
     if kind == "clear-day":
-        _draw_sun(root, 24, 24, 11, ink, yellow, ray_gap=3, ray_len=9, sw_ray=2.4, sw_sun=2.2, outline=outline)
+        _draw_sun(root, 24, 24, 10, ink, yellow, ray_gap=4, ray_len=10, sw_ray=2.8, sw_sun=2.6, outline=outline)
     elif kind == "clear-night":
         g = _w_el(root, "g", transform="translate(-14.37,-15.6) scale(1.65)")
         _draw_moon(g, 22, 24, ink, indigo, yellow, sw_moon=1.5, sw_star=1.0, outline=outline)
@@ -234,6 +234,15 @@ KCM.SimpleKCM {{
             id: cityField
             Kirigami.FormData.label: "Weather city:"
             placeholderText: "Auto-detect via IP if empty"
+        }}
+        QQC2.Label {{
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            font.pixelSize: 11
+            font.hintingPreference: Font.PreferDefaultHinting
+            renderType: Text.NativeRendering
+            opacity: 0.78
+            text: "Auto-location uses IP geolocation (get.geojs.io / ipwho.is) and Open-Meteo. Setting a manual city disables IP lookup."
         }}
         QQC2.SpinBox {{
             id: autoReturnSpin
@@ -675,8 +684,9 @@ import org.kde.plasma.plasma5support as Plasma5Support
 Item {
     id: wbridge
     visible: false
+    property bool _updatingCity: false
     property string cityQuery: ""
-    property string scriptPath: Qt.resolvedUrl("../scripts/slab_weather.py").toString().replace("file://", "")
+    property string scriptPath: localPathFromUrl(Qt.resolvedUrl("../scripts/slab_weather.py"))
     property bool loading: false
     property bool ok: false
     property bool needsCity: false
@@ -701,6 +711,16 @@ Item {
         return "'" + String(s).replace(/'/g, "'\\\\''") + "'"
     }
 
+    function localPathFromUrl(rawUrl) {
+        var s = String(rawUrl || "")
+        if (s.indexOf("file://") === 0) s = s.substring(7)
+        try {
+            return decodeURIComponent(s)
+        } catch (e) {
+            return s
+        }
+    }
+
     function refresh(force) {
         loading = true
         var cmd = "python3 " + shellQuote(scriptPath)
@@ -714,9 +734,17 @@ Item {
     }
 
     function saveCity(q) {
-        cityQuery = String(q || "").trim()
+        var nextCity = String(q || "").trim()
+        _updatingCity = true
+        try {
+            if (cityQuery !== nextCity) {
+                cityQuery = nextCity
+            }
+        } finally {
+            _updatingCity = false
+        }
         loading = true
-        var cmd = "python3 " + shellQuote(scriptPath) + " --set-city " + shellQuote(cityQuery) + " --force"
+        var cmd = "python3 " + shellQuote(scriptPath) + " --set-city " + shellQuote(nextCity) + " --force"
         weatherDs.connectSource(cmd)
     }
 
@@ -727,7 +755,7 @@ Item {
     }
 
     Component.onCompleted: refresh(false)
-    onCityQueryChanged: refresh(false)
+    onCityQueryChanged: { if (!_updatingCity) refresh(false) }
 
     Timer {
         interval: 1200000
@@ -914,9 +942,19 @@ PlasmoidItem {{
     property bool lastBtOperational: false
     property string lastBtConnectedNames: ""
 
-    readonly property string privacyScript: Qt.resolvedUrl("../scripts/slab_privacy.py").toString().replace("file://", "")
-    readonly property string updatesScript: Qt.resolvedUrl("../scripts/slab_updates.py").toString().replace("file://", "")
-    readonly property string plannerScript: Qt.resolvedUrl("../scripts/slab_planner.py").toString().replace("file://", "")
+    function localPathFromUrl(rawUrl) {{
+        var s = String(rawUrl || "")
+        if (s.indexOf("file://") === 0) s = s.substring(7)
+        try {{
+            return decodeURIComponent(s)
+        }} catch (e) {{
+            return s
+        }}
+    }}
+
+    readonly property string privacyScript: localPathFromUrl(Qt.resolvedUrl("../scripts/slab_privacy.py"))
+    readonly property string updatesScript: localPathFromUrl(Qt.resolvedUrl("../scripts/slab_updates.py"))
+    readonly property string plannerScript: localPathFromUrl(Qt.resolvedUrl("../scripts/slab_planner.py"))
     readonly property int openTaskCount: {{
         var n = 0
         for (var i = 0; i < plannerTasks.length; i++) {{
@@ -935,11 +973,12 @@ PlasmoidItem {{
 
     property real timerPendingUntil: 0
     property real timerLastClaimMs: 0
-    readonly property string timerStateScript: Qt.resolvedUrl("../scripts/slab_timer_state.py").toString().replace("file://", "")
+    readonly property string timerStateScript: localPathFromUrl(Qt.resolvedUrl("../scripts/slab_timer_state.py"))
     function timerStateCmd(rest) {{
         var base = "python3 " + shellQuote(timerStateScript) + " " + rest
-        var xdg = "python3 \\\"$HOME/.local/share/slab-light/scripts/slab_timer_state.py\\\" " + rest
-        return "(test -f \\\"$HOME/.local/share/slab-light/scripts/slab_timer_state.py\\\" && " + xdg + ") || " + base
+        var xdgPath = "${{XDG_DATA_HOME:-$HOME/.local/share}}/slab-light/scripts/slab_timer_state.py"
+        var xdg = "python3 \\\"" + xdgPath + "\\\" " + rest
+        return "(test -f \\\"" + xdgPath + "\\\" && " + xdg + ") || " + base
     }}
     function pushTimerState(rest) {{
         timerPendingUntil = Date.now() + 1200
@@ -1356,10 +1395,18 @@ PlasmoidItem {{
     }}
     function submitCityEdit(rawText) {{
         var clean = String(rawText || "").trim()
-        Plasmoid.configuration.weatherCity = clean
-        root.weatherCityCfg = clean
         if (weatherLoader.item) {{
+            weatherLoader.item._updatingCity = true
+            try {{
+                Plasmoid.configuration.weatherCity = clean
+                root.weatherCityCfg = clean
+            }} finally {{
+                weatherLoader.item._updatingCity = false
+            }}
             weatherLoader.item.saveCity(clean)
+        }} else {{
+            Plasmoid.configuration.weatherCity = clean
+            root.weatherCityCfg = clean
         }}
         root.cityEditing = false
     }}
@@ -1406,7 +1453,7 @@ PlasmoidItem {{
 
     Timer {{
         id: weatherDeferredTimer
-        interval: 250
+        interval: 260
         repeat: false
         onTriggered: {{
             if (root.expanded && weatherLoader.item) {{
@@ -1415,12 +1462,24 @@ PlasmoidItem {{
         }}
     }}
 
+    Timer {{
+        id: plannerDeferredTimer
+        interval: 240
+        repeat: false
+        onTriggered: {{
+            if (root.expanded) {{
+                root.runPlanner("load")
+            }}
+        }}
+    }}
+
     onExpandedChanged: {{
         if (root.expanded) {{
             weatherDeferredTimer.restart()
-            root.runPlanner("load")
+            plannerDeferredTimer.restart()
         }} else {{
             weatherDeferredTimer.stop()
+            plannerDeferredTimer.stop()
             root.cityEditing = false
         }}
         root.syncAutoReturn()
@@ -1906,8 +1965,28 @@ PlasmoidItem {{
         readonly property int privBlockW: (!root.alertVisible && root.effectivePrivacy) ? Math.round(privBadge.width + groupGap) : 0
         readonly property int updBlockW: (!root.alertVisible && root.updateState === "updating") ? Math.round(updBadge.width + groupGap) : 0
         readonly property int activeContentW: root.alertVisible ? 328 : (root.hudVisible ? 204 : (root.toastVisible ? Math.round(eventToastRow.implicitWidth) : (root.focusedMode === "media" ? Math.round(mediaCompactRow.implicitWidth) : (root.focusedMode === "timer" ? Math.round(timerCompactRow.implicitWidth) : Math.round(idleCompactRow.implicitWidth)))))
-        property int centerPillW: Math.round(activeContentW + pillLeftPad + pillRightPad + privBlockW + updBlockW)
-        readonly property int rowW: root.alertVisible ? 348 : Math.round(34 + 8 + centerPillW + 8 + 32 + 8)
+        readonly property int targetPillW: Math.round(activeContentW + pillLeftPad + pillRightPad + privBlockW + updBlockW)
+        property int centerPillW: targetPillW
+        readonly property int targetRowW: root.alertVisible ? 348 : Math.round(34 + 8 + targetPillW + 8 + 32 + 8)
+        property int slotW: targetRowW
+
+        onTargetRowWChanged: {{
+            if (targetRowW >= slotW) {{
+                slotShrinkTimer.stop()
+                slotW = targetRowW
+            }} else {{
+                slotShrinkTimer.restart()
+            }}
+        }}
+
+        Timer {{
+            id: slotShrinkTimer
+            interval: 200
+            repeat: false
+            onTriggered: compactBox.slotW = compactBox.targetRowW
+        }}
+
+        Component.onCompleted: compactBox.slotW = compactBox.targetRowW
 
         Text {{
             id: mediaTitleMeasure
@@ -1920,19 +1999,19 @@ PlasmoidItem {{
             renderType: Text.NativeRendering
         }}
 
-        implicitWidth: rowW
+        implicitWidth: slotW
         implicitHeight: parent ? parent.height : 36
-        Layout.minimumWidth: rowW
-        Layout.preferredWidth: rowW
-        Layout.maximumWidth: rowW
+        Layout.minimumWidth: slotW
+        Layout.preferredWidth: slotW
+        Layout.maximumWidth: slotW
         Layout.minimumHeight: 36
         Layout.preferredHeight: 36
         Layout.maximumHeight: 36
 
         Behavior on centerPillW {{
             NumberAnimation {{
-                duration: 160
-                easing.type: Easing.OutCubic
+                duration: 180
+                easing.type: Easing.OutQuint
             }}
         }}
 
@@ -2045,7 +2124,7 @@ PlasmoidItem {{
                                 shadow.size: 0
                                 color: root.signalYellow
                                 border.color: root.frameColor
-                                border.width: 1.5
+                                border.width: 1
                                 Kirigami.Icon {{
                                     width: 16
                                     height: 16
@@ -2335,6 +2414,8 @@ PlasmoidItem {{
                                     fillMode: Image.PreserveAspectCrop
                                     smooth: true
                                     layer.enabled: true
+                                    layer.smooth: true
+                                    layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                                 }}
                                 Rectangle {{
                                     id: pillArtMask
@@ -2343,6 +2424,8 @@ PlasmoidItem {{
                                     color: "#000000"
                                     visible: false
                                     layer.enabled: true
+                                    layer.smooth: true
+                                    layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                                 }}
                                 MultiEffect {{
                                     anchors.fill: parent
@@ -2364,7 +2447,7 @@ PlasmoidItem {{
                                     anchors.fill: parent
                                     radius: root.rCtrl
                                     color: "transparent"
-                                    border.width: 1.5
+                                    border.width: 1
                                     border.color: root.frameColor
                                     z: 50
                                 }}
@@ -2418,7 +2501,7 @@ PlasmoidItem {{
                                     height: 20
                                     radius: root.rCtrl
                                     shadow.size: 0
-                                    border.width: 1.5
+                                    border.width: 1
                                     border.color: root.frameColor
                                     anchors.verticalCenter: parent.verticalCenter
                                     color: (root.timerRunning && root.timerSeconds <= 60) ? root.coralAccent : root.signalYellow
@@ -2478,7 +2561,7 @@ PlasmoidItem {{
                                     color: root.mutedInk
                                     font.family: root.monoFont
                                     font.pixelSize: 10
-                                    font.weight: Font.ExtraBold
+                                    font.weight: Font.Bold
                                     font.hintingPreference: Font.PreferDefaultHinting
                                     renderType: Text.NativeRendering
                                 }}
@@ -2510,7 +2593,7 @@ PlasmoidItem {{
                                     color: root.mutedInk
                                     font.family: root.monoFont
                                     font.pixelSize: 10
-                                    font.weight: Font.ExtraBold
+                                    font.weight: Font.Bold
                                     font.hintingPreference: Font.PreferDefaultHinting
                                     renderType: Text.NativeRendering
                                 }}
@@ -2779,7 +2862,7 @@ PlasmoidItem {{
                         shadow.size: 0
                         color: root.signalYellow
                         border.color: root.frameColor
-                        border.width: 1.5
+                        border.width: 2
                         Behavior on x {{ NumberAnimation {{ duration: 160; easing.type: Easing.OutCubic }} }}
                         Behavior on width {{ NumberAnimation {{ duration: 160; easing.type: Easing.OutCubic }} }}
                     }}
@@ -2804,10 +2887,10 @@ PlasmoidItem {{
                                 Behavior on color {{ ColorAnimation {{ duration: 110; easing.type: Easing.OutCubic }} }}
                                 Row {{
                                     anchors.centerIn: parent
-                                    spacing: 4
+                                    spacing: 3
                                     SlabIcon {{
-                                        width: 15
-                                        height: 15
+                                        width: 14
+                                        height: 14
                                         anchors.verticalCenter: parent.verticalCenter
                                         source: Qt.resolvedUrl(modelData.id === "weather" ? (root.activeTab === "weather" ? "../icons/weather-" + root.weatherIconName + ".svg" : (root.isDark ? "../icons/weather-" + root.weatherIconName + "-dark.svg" : "../icons/weather-" + root.weatherIconName + ".svg")) : (root.activeTab === modelData.id ? modelData.icon : (root.isDark ? String(modelData.icon).replace("-ink.svg", "-ink-chalk.svg") : modelData.icon)))
                                     }}
@@ -2815,7 +2898,7 @@ PlasmoidItem {{
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: modelData.label
                                         color: root.activeTab === modelData.id ? root.cInkOnAccent : root.inkColor
-                                        font.family: root.monoFont
+                                        font.family: root.uiFont
                                         font.pixelSize: 10
                                         font.weight: Font.Bold
                                         font.hintingPreference: Font.PreferDefaultHinting
@@ -3008,6 +3091,8 @@ PlasmoidItem {{
                                     fillMode: Image.PreserveAspectCrop
                                     smooth: true
                                     layer.enabled: true
+                                    layer.smooth: true
+                                    layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                                 }}
 
                                 Rectangle {{
@@ -3017,6 +3102,8 @@ PlasmoidItem {{
                                     color: "#000000"
                                     visible: false
                                     layer.enabled: true
+                                    layer.smooth: true
+                                    layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                                 }}
 
                                 MultiEffect {{
@@ -3178,7 +3265,7 @@ PlasmoidItem {{
                                         height: 28
                                         radius: root.rCard
                                         shadowOffset: 2
-                                        borderWidth: 1.5
+                                        borderWidth: 1
                                         borderColor: root.frameColor
                                         fillColor: prevMouse.containsMouse ? root.selectionSoft : root.surfaceColor
                                         pressed: prevMouse.pressed
@@ -3288,7 +3375,7 @@ PlasmoidItem {{
                                         height: 28
                                         radius: root.rCard
                                         shadowOffset: 2
-                                        borderWidth: 1.5
+                                        borderWidth: 1
                                         borderColor: root.frameColor
                                         fillColor: nextMouse.containsMouse ? root.selectionSoft : root.surfaceColor
                                         pressed: nextMouse.pressed
@@ -3366,7 +3453,7 @@ PlasmoidItem {{
                                     shadow.size: 0
                                     color: root.isDark ? root.barMutedColor : root.creamColor
                                     border.color: root.frameColor
-                                    border.width: 1.5
+                                    border.width: 1
                                     Kirigami.ShadowedRectangle {{
                                         id: islandVolFill
                                         x: 2
@@ -3458,8 +3545,11 @@ PlasmoidItem {{
 
                             ColumnLayout {{
                                 anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 6
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                anchors.topMargin: root.cityEditing ? 8 : 10
+                                anchors.bottomMargin: root.cityEditing ? 8 : 10
+                                spacing: root.cityEditing ? 4 : 6
 
                               RowLayout {{
                                 Layout.fillWidth: true
@@ -3568,15 +3658,28 @@ PlasmoidItem {{
                                                 id: cityEditField
                                                 Layout.fillWidth: true
                                                 Layout.preferredHeight: 24
+                                                Layout.minimumHeight: 24
                                                 topPadding: 2
                                                 bottomPadding: 2
-                                                leftPadding: 6
-                                                rightPadding: 6
+                                                leftPadding: 7
+                                                rightPadding: 7
                                                 placeholderText: "Enter city..."
+                                                color: root.inkColor
+                                                placeholderTextColor: root.isDark ? "#B3AA9C" : "#5B554C"
+                                                selectionColor: root.signalYellow
+                                                selectedTextColor: root.cInkOnAccent
+                                                verticalAlignment: TextInput.AlignVCenter
                                                 font.family: root.uiFont
                                                 font.pixelSize: 11
                                                 font.hintingPreference: Font.PreferDefaultHinting
                                                 renderType: Text.NativeRendering
+                                                background: Kirigami.ShadowedRectangle {{
+                                                    radius: root.rMicro
+                                                    shadow.size: 0
+                                                    color: root.isDark ? "{dk['surface_canvas']}" : root.surfaceColor
+                                                    border.color: cityEditField.activeFocus ? (root.isDark ? root.inkColor : root.frameColor) : root.frameColor
+                                                    border.width: 1
+                                                }}
                                                 onAccepted: root.submitCityEdit(text)
                                             }}
                                             SlabBox {{
@@ -3586,7 +3689,7 @@ PlasmoidItem {{
                                                 shadowOffset: 2
                                                 fillColor: cityOkMouse.containsMouse ? root.yellowHoverTint : root.signalYellow
                                                 borderColor: root.frameColor
-                                                borderWidth: 1.5
+                                                borderWidth: 1
                                                 pressed: cityOkMouse.pressed
                                                 hovered: cityOkMouse.containsMouse
                                                 SlabIcon {{
@@ -3609,7 +3712,7 @@ PlasmoidItem {{
                                                 shadowOffset: 2
                                                 fillColor: cityCancelMouse.containsMouse ? root.selectionSoft : root.surfaceColor
                                                 borderColor: root.frameColor
-                                                borderWidth: 1.5
+                                                borderWidth: 1
                                                 pressed: cityCancelMouse.pressed
                                                 hovered: cityCancelMouse.containsMouse
                                                 SlabIcon {{
@@ -3637,7 +3740,7 @@ PlasmoidItem {{
                                     shadowOffset: 2
                                     fillColor: wRefMouse.containsMouse ? root.selectionSoft : root.surfaceColor
                                     borderColor: root.frameColor
-                                    borderWidth: 1.5
+                                    borderWidth: 1
                                     pressed: wRefMouse.pressed
                                     hovered: wRefMouse.containsMouse
                                     SlabIcon {{
@@ -3657,19 +3760,37 @@ PlasmoidItem {{
                                 }}
                               }}
 
+                              Text {{
+                                visible: root.cityEditing
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: "Auto uses IP lookup (geojs.io / ipwho.is) + Open-Meteo; manual city disables IP lookup."
+                                color: root.mutedInk
+                                font.family: root.uiFont
+                                font.pixelSize: 9
+                                font.hintingPreference: Font.PreferDefaultHinting
+                                renderType: Text.NativeRendering
+                              }}
+
                               RowLayout {{
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 20
+                                Layout.preferredHeight: 24
+                                Layout.minimumHeight: 24
+                                Layout.maximumHeight: 24
+                                implicitHeight: 24
                                 spacing: 6
 
                                 Kirigami.ShadowedRectangle {{
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
+                                    Layout.preferredHeight: 24
+                                    Layout.minimumHeight: 24
+                                    implicitHeight: 24
                                     radius: root.rMicro
                                     shadow.size: 0
                                     color: root.tintYellow
                                     border.color: root.frameColor
-                                    border.width: 1.5
+                                    border.width: 1
                                     Text {{
                                         id: feelsTxt
                                         anchors.centerIn: parent
@@ -3685,11 +3806,14 @@ PlasmoidItem {{
                                 Kirigami.ShadowedRectangle {{
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
+                                    Layout.preferredHeight: 24
+                                    Layout.minimumHeight: 24
+                                    implicitHeight: 24
                                     radius: root.rMicro
                                     shadow.size: 0
                                     color: root.surfaceColor
                                     border.color: root.frameColor
-                                    border.width: 1.5
+                                    border.width: 1
                                     Text {{
                                         id: humTxt
                                         anchors.centerIn: parent
@@ -3705,11 +3829,14 @@ PlasmoidItem {{
                                 Kirigami.ShadowedRectangle {{
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
+                                    Layout.preferredHeight: 24
+                                    Layout.minimumHeight: 24
+                                    implicitHeight: 24
                                     radius: root.rMicro
                                     shadow.size: 0
                                     color: root.surfaceColor
                                     border.color: root.frameColor
-                                    border.width: 1.5
+                                    border.width: 1
                                     Text {{
                                         id: windTxt
                                         anchors.centerIn: parent
@@ -3728,7 +3855,7 @@ PlasmoidItem {{
                     }}
                     RowLayout {{
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 84
+                        Layout.preferredHeight: root.cityEditing ? 72 : 84
                         spacing: 6
 
                         Repeater {{
@@ -3740,7 +3867,7 @@ PlasmoidItem {{
                                 shadowOffset: 2
                                 fillColor: (hqMouse.containsMouse || hqMouse.pressed) ? root.cHoverNeutral : root.surfaceColor
                                 borderColor: root.frameColor
-                                borderWidth: 1.5
+                                borderWidth: 1
                                 pressed: hqMouse.pressed
                                 hovered: hqMouse.containsMouse
 
@@ -3748,14 +3875,14 @@ PlasmoidItem {{
                                     id: hourTimePill
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: parent.top
-                                    anchors.topMargin: 7
+                                    anchors.topMargin: root.cityEditing ? 4 : 7
                                     height: 18
                                     width: hourTimeTxt.implicitWidth + 14
                                     radius: root.rMicro
                                     shadow.size: 0
                                     color: index === 0 ? root.signalYellow : root.altPaperColor
                                     border.color: root.frameColor
-                                    border.width: 1.5
+                                    border.width: 1
                                     Text {{
                                         id: hourTimeTxt
                                         anchors.centerIn: parent
@@ -3772,17 +3899,17 @@ PlasmoidItem {{
                                     id: hourIcon
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: hourTimePill.bottom
-                                    anchors.topMargin: 6
-                                    width: 28
-                                    height: 28
-                                    sourceSize.width: Math.round(28 * Screen.devicePixelRatio)
-                                    sourceSize.height: Math.round(28 * Screen.devicePixelRatio)
+                                    anchors.topMargin: root.cityEditing ? 2 : 6
+                                    width: root.cityEditing ? 24 : 28
+                                    height: root.cityEditing ? 24 : 28
+                                    sourceSize.width: Math.round((root.cityEditing ? 24 : 28) * Screen.devicePixelRatio)
+                                    sourceSize.height: Math.round((root.cityEditing ? 24 : 28) * Screen.devicePixelRatio)
                                     source: root.isDark ? Qt.resolvedUrl("../icons/weather-" + String(modelData.icon).replace("-chalk", "").replace("-dark", "") + "-dark.svg") : root.weatherIconUrl(modelData.icon)
                                 }}
                                 Text {{
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: hourIcon.bottom
-                                    anchors.topMargin: 3
+                                    anchors.topMargin: root.cityEditing ? 1 : 3
                                     text: String(modelData.temp) + "°"
                                     color: root.inkColor
                                     font.family: root.uiFont
@@ -3868,7 +3995,7 @@ PlasmoidItem {{
                                     shadowOffset: 2
                                     fillColor: tasksBtnMouse.pressed ? root.mintWashTint : (tasksBtnMouse.containsMouse ? root.mintHoverTint : root.mintAccent)
                                     borderColor: root.frameColor
-                                    borderWidth: 1.5
+                                    borderWidth: 1
                                     pressed: tasksBtnMouse.pressed
                                     hovered: tasksBtnMouse.containsMouse
                                     Text {{
@@ -3897,7 +4024,7 @@ PlasmoidItem {{
                                     shadowOffset: 2
                                     fillColor: todayMouse.containsMouse ? root.yellowHoverTint : root.signalYellow
                                     borderColor: root.frameColor
-                                    borderWidth: 1.5
+                                    borderWidth: 1
                                     pressed: todayMouse.pressed
                                     hovered: todayMouse.containsMouse
                                     Text {{
@@ -3925,7 +4052,7 @@ PlasmoidItem {{
                                     shadowOffset: 2
                                     fillColor: calPrevMouse.containsMouse ? root.selectionSoft : root.surfaceColor
                                     borderColor: root.frameColor
-                                    borderWidth: 1.5
+                                    borderWidth: 1
                                     pressed: calPrevMouse.pressed
                                     hovered: calPrevMouse.containsMouse
                                     SlabIcon {{
@@ -3948,7 +4075,7 @@ PlasmoidItem {{
                                     shadowOffset: 2
                                     fillColor: calNextMouse.containsMouse ? root.selectionSoft : root.surfaceColor
                                     borderColor: root.frameColor
-                                    borderWidth: 1.5
+                                    borderWidth: 1
                                     pressed: calNextMouse.pressed
                                     hovered: calNextMouse.containsMouse
                                     SlabIcon {{
@@ -4035,7 +4162,7 @@ PlasmoidItem {{
                                             shadow.size: 0
                                             color: modelData.isToday ? (dayMouse.pressed ? root.signalYellow : (hov ? root.yellowHoverTint : root.signalYellow)) : (parent.parent.hasEv && modelData.currentMonth ? root.lilacAccent : ((hov || dayMouse.pressed) && modelData.currentMonth ? root.selectionSoft : Qt.alpha(root.selectionSoft, 0)))
                                             border.color: modelData.isToday ? root.inkColor : (parent.parent.hasEv && modelData.currentMonth ? root.inkColor : (hov && modelData.currentMonth ? root.mutedInk : Qt.alpha(root.mutedInk, 0)))
-                                            border.width: modelData.isToday ? 2 : (parent.parent.hasEv && modelData.currentMonth ? 1.5 : 1)
+                                            border.width: modelData.isToday ? 2 : (parent.parent.hasEv && modelData.currentMonth ? 2 : 1)
                                             Behavior on x {{
                                                 NumberAnimation {{
                                                     duration: dayMouse.pressed ? 55 : 130
@@ -4071,7 +4198,7 @@ PlasmoidItem {{
                                                 anchors.bottomMargin: 2
                                                 color: root.mintAccent
                                                 border.color: root.frameColor
-                                                border.width: 0.5
+                                                border.width: 1
                                             }}
                                         }}
 
@@ -4106,7 +4233,7 @@ PlasmoidItem {{
                                     shadowOffset: 2
                                     fillColor: evBackMouse.containsMouse ? root.selectionSoft : root.surfaceColor
                                     borderColor: root.frameColor
-                                    borderWidth: 1.5
+                                    borderWidth: 1
                                     pressed: evBackMouse.pressed
                                     hovered: evBackMouse.containsMouse
                                     Row {{
@@ -4176,7 +4303,7 @@ PlasmoidItem {{
                                         shadow.size: 0
                                         color: root.surfaceColor
                                         border.color: evTitleInput.activeFocus ? root.seaTealText : root.inkColor
-                                        border.width: 1.5
+                                        border.width: 1
                                     }}
                                     Keys.onReturnPressed: {{
                                         root.addPlannerEvent(root.selectedDateKey, evTimeInput.text, evTitleInput.text)
@@ -4205,7 +4332,7 @@ PlasmoidItem {{
                                         shadow.size: 0
                                         color: root.surfaceColor
                                         border.color: evTimeInput.activeFocus ? root.seaTealText : root.inkColor
-                                        border.width: 1.5
+                                        border.width: 1
                                     }}
                                     Keys.onReturnPressed: {{
                                         root.addPlannerEvent(root.selectedDateKey, evTimeInput.text, evTitleInput.text)
@@ -4221,7 +4348,7 @@ PlasmoidItem {{
                                     shadowOffset: 2
                                     fillColor: evAddMouse.containsMouse ? root.yellowHoverTint : root.signalYellow
                                     borderColor: root.frameColor
-                                    borderWidth: 1.5
+                                    borderWidth: 1
                                     pressed: evAddMouse.pressed
                                     hovered: evAddMouse.containsMouse
                                     SlabIcon {{
@@ -4258,7 +4385,7 @@ PlasmoidItem {{
                                     shadow.size: 0
                                     color: root.surfaceColor
                                     border.color: root.frameColor
-                                    border.width: 1.5
+                                    border.width: 1
 
                                     RowLayout {{
                                         anchors.fill: parent
@@ -4364,7 +4491,7 @@ PlasmoidItem {{
                                     shadowOffset: 2
                                     fillColor: tBackMouse.containsMouse ? root.selectionSoft : root.surfaceColor
                                     borderColor: root.frameColor
-                                    borderWidth: 1.5
+                                    borderWidth: 1
                                     pressed: tBackMouse.pressed
                                     hovered: tBackMouse.containsMouse
                                     Row {{
@@ -4443,7 +4570,7 @@ PlasmoidItem {{
                                         shadow.size: 0
                                         color: root.surfaceColor
                                         border.color: taskTextInput.activeFocus ? root.seaTealText : root.inkColor
-                                        border.width: 1.5
+                                        border.width: 1
                                     }}
                                     Keys.onReturnPressed: {{
                                         root.addPlannerTask(taskTextInput.text)
@@ -4458,7 +4585,7 @@ PlasmoidItem {{
                                     shadowOffset: 2
                                     fillColor: taskAddMouse.containsMouse ? root.yellowHoverTint : root.signalYellow
                                     borderColor: root.frameColor
-                                    borderWidth: 1.5
+                                    borderWidth: 1
                                     pressed: taskAddMouse.pressed
                                     hovered: taskAddMouse.containsMouse
                                     SlabIcon {{
@@ -4495,7 +4622,7 @@ PlasmoidItem {{
                                     shadow.size: 0
                                     color: isDone ? root.altPaperColor : root.surfaceColor
                                     border.color: root.frameColor
-                                    border.width: 1.5
+                                    border.width: 1
 
                                     RowLayout {{
                                         anchors.fill: parent
@@ -4510,7 +4637,7 @@ PlasmoidItem {{
                                             shadow.size: 0
                                             color: parent.parent.isDone ? root.mintAccent : root.surfaceColor
                                             border.color: root.frameColor
-                                            border.width: 1.5
+                                            border.width: 1
                                             Behavior on color {{ ColorAnimation {{ duration: 110; easing.type: Easing.OutCubic }} }}
                                             SlabIcon {{
                                                 visible: parent.parent.parent.isDone
@@ -4628,7 +4755,7 @@ PlasmoidItem {{
                                     shadow.size: 0
                                     color: root.lilacAccent
                                     border.color: root.frameColor
-                                    border.width: 1.5
+                                    border.width: 1
                                     Text {{
                                         id: timerBadgeTxt
                                         anchors.centerIn: parent
@@ -4675,7 +4802,7 @@ PlasmoidItem {{
                                 shadowOffset: 2
                                 fillColor: (modelData.sw && root.stopwatchMode) ? (presetMouse.containsMouse ? root.lilacHoverTint : root.lilacAccent) : ((!modelData.sw && !root.stopwatchMode && root.timerInitialSeconds === modelData.sec && root.timerSeconds > 0) ? (presetMouse.containsMouse ? root.skyHoverTint : root.skyAccent) : (presetMouse.containsMouse ? root.selectionSoft : root.surfaceColor))
                                 borderColor: root.frameColor
-                                borderWidth: 1.5
+                                borderWidth: 1
                                 pressed: presetMouse.pressed
                                 hovered: presetMouse.containsMouse
                                 Text {{
@@ -4894,52 +5021,52 @@ def build_all_island(tokens: dict[str, Any], root: Path) -> list[Path]:
         written.append(h_dst)
 
     icon_specs = {
-        "music-ink.svg": ("MusicNote03Icon", c["ink"], 1.5),
-        "timer-ink.svg": ("Timer02Icon", c["ink"], 1.5),
-        "timer-yellow.svg": ("Timer02Icon", c["accent_secondary"], 1.5),
-        "calendar-ink.svg": ("Calendar03Icon", c["ink"], 1.35),
-        "bell-ink.svg": ("BellIcon", c["ink"], 1.5),
-        "cal-prev-ink.svg": ("ArrowLeft01Icon", c["ink"], 1.5),
-        "cal-next-ink.svg": ("ArrowRight01Icon", c["ink"], 1.5),
-        "close-ink.svg": ("Cancel01Icon", c["ink"], 1.5),
-        "play-ink.svg": ("PlayIcon", c["ink"], 1.5),
-        "pause-ink.svg": ("PauseIcon", c["ink"], 1.5),
-        "prev-cream.svg": ("PreviousIcon", c["canvas"], 1.5),
-        "next-cream.svg": ("NextIcon", c["canvas"], 1.5),
-        "prev-ink.svg": ("PreviousIcon", c["ink"], 1.5),
-        "next-ink.svg": ("NextIcon", c["ink"], 1.5),
-        "vol-ink.svg": ("VolumeHighIcon", c["ink"], 1.5),
-        "vol-low.svg": ("VolumeLowIcon", c["ink"], 1.5),
-        "vol-cream.svg": ("VolumeHighIcon", c["canvas"], 1.5),
-        "mute-ink.svg": ("VolumeMute01Icon", c["ink"], 1.5),
-        "mute-red.svg": ("VolumeMute01Icon", c["accent_brand_punch"], 1.5),
-        "refresh-ink.svg": ("RefreshIcon", c["ink"], 1.5),
-        "mic-cream.svg": ("Mic01Icon", c["canvas"], 1.5),
-        "mic-ink.svg": ("Mic01Icon", c["ink"], 1.5),
-        "cam-ink.svg": ("Camera01Icon", c["ink"], 1.5),
-        "cam-cream.svg": ("Camera01Icon", c["canvas"], 1.5),
-        "update-ink.svg": ("Download01Icon", c["ink"], 1.5),
-        "update-cream.svg": ("Download01Icon", c["canvas"], 1.5),
+        "music-ink.svg": ("MusicNote03Icon", c["ink"], 2.0),
+        "timer-ink.svg": ("Timer02Icon", c["ink"], 2.0),
+        "timer-yellow.svg": ("Timer02Icon", c["accent_secondary"], 2.0),
+        "calendar-ink.svg": ("Calendar03Icon", c["ink"], 1.8),
+        "bell-ink.svg": ("BellIcon", c["ink"], 2.0),
+        "cal-prev-ink.svg": ("ArrowLeft01Icon", c["ink"], 2.0),
+        "cal-next-ink.svg": ("ArrowRight01Icon", c["ink"], 2.0),
+        "close-ink.svg": ("Cancel01Icon", c["ink"], 2.0),
+        "play-ink.svg": ("PlayIcon", c["ink"], 2.0),
+        "pause-ink.svg": ("PauseIcon", c["ink"], 2.0),
+        "prev-cream.svg": ("PreviousIcon", c["canvas"], 2.0),
+        "next-cream.svg": ("NextIcon", c["canvas"], 2.0),
+        "prev-ink.svg": ("PreviousIcon", c["ink"], 2.0),
+        "next-ink.svg": ("NextIcon", c["ink"], 2.0),
+        "vol-ink.svg": ("VolumeHighIcon", c["ink"], 2.0),
+        "vol-low.svg": ("VolumeLowIcon", c["ink"], 2.0),
+        "vol-cream.svg": ("VolumeHighIcon", c["canvas"], 2.0),
+        "mute-ink.svg": ("VolumeMute01Icon", c["ink"], 2.0),
+        "mute-red.svg": ("VolumeMute01Icon", c["accent_brand_punch"], 2.0),
+        "refresh-ink.svg": ("RefreshIcon", c["ink"], 2.0),
+        "mic-cream.svg": ("Mic01Icon", c["canvas"], 2.0),
+        "mic-ink.svg": ("Mic01Icon", c["ink"], 2.0),
+        "cam-ink.svg": ("Camera01Icon", c["ink"], 2.0),
+        "cam-cream.svg": ("Camera01Icon", c["canvas"], 2.0),
+        "update-ink.svg": ("Download01Icon", c["ink"], 2.0),
+        "update-cream.svg": ("Download01Icon", c["canvas"], 2.0),
         "check-cream.svg": ("Tick02Icon", c["canvas"], 1.8),
         "check-ink.svg": ("Tick02Icon", c["ink"], 1.8),
-        "edit-ink.svg": ("Edit02Icon", c["ink"], 1.5),
+        "edit-ink.svg": ("Edit02Icon", c["ink"], 2.0),
         "plus-ink.svg": ("Add01Icon", c["ink"], 1.8),
-        "trash-ink.svg": ("Delete02Icon", c["ink"], 1.5),
-        "list-ink.svg": ("CheckmarkSquare02Icon", c["ink"], 1.5),
-        "key-caps-ink.svg": ("LockIcon", c["ink"], 1.5),
-        "key-caps-cream.svg": ("LockIcon", c["canvas"], 1.5),
-        "key-num-ink.svg": ("KeyboardIcon", c["ink"], 1.5),
-        "key-num-cream.svg": ("KeyboardIcon", c["canvas"], 1.5),
-        "bat-chg-ink.svg": ("BatteryCharging01Icon", c["ink"], 1.5),
-        "bat-chg-cream.svg": ("BatteryCharging01Icon", c["canvas"], 1.5),
-        "bat-full-ink.svg": ("BatteryFullIcon", c["ink"], 1.5),
-        "bat-full-cream.svg": ("BatteryFullIcon", c["canvas"], 1.5),
-        "bat-low-cream.svg": ("BatteryLowIcon", c["canvas"], 1.5),
-        "bat-low-ink.svg": ("BatteryLowIcon", c["ink"], 1.5),
-        "wifi-ink.svg": ("Wifi01Icon", c["ink"], 1.5),
-        "wifi-cream.svg": ("Wifi01Icon", c["canvas"], 1.5),
-        "bt-cream.svg": ("BluetoothIcon", c["canvas"], 1.5),
-        "bt-ink.svg": ("BluetoothIcon", c["ink"], 1.5),
+        "trash-ink.svg": ("Delete02Icon", c["ink"], 2.0),
+        "list-ink.svg": ("CheckmarkSquare02Icon", c["ink"], 2.0),
+        "key-caps-ink.svg": ("LockIcon", c["ink"], 2.0),
+        "key-caps-cream.svg": ("LockIcon", c["canvas"], 2.0),
+        "key-num-ink.svg": ("KeyboardIcon", c["ink"], 2.0),
+        "key-num-cream.svg": ("KeyboardIcon", c["canvas"], 2.0),
+        "bat-chg-ink.svg": ("BatteryCharging01Icon", c["ink"], 2.0),
+        "bat-chg-cream.svg": ("BatteryCharging01Icon", c["canvas"], 2.0),
+        "bat-full-ink.svg": ("BatteryFullIcon", c["ink"], 2.0),
+        "bat-full-cream.svg": ("BatteryFullIcon", c["canvas"], 2.0),
+        "bat-low-cream.svg": ("BatteryLowIcon", c["canvas"], 2.0),
+        "bat-low-ink.svg": ("BatteryLowIcon", c["ink"], 2.0),
+        "wifi-ink.svg": ("Wifi01Icon", c["ink"], 2.0),
+        "wifi-cream.svg": ("Wifi01Icon", c["canvas"], 2.0),
+        "bt-cream.svg": ("BluetoothIcon", c["canvas"], 2.0),
+        "bt-ink.svg": ("BluetoothIcon", c["ink"], 2.0),
     }
     icons_dir = base / "contents" / "icons"
     icons_dir.mkdir(parents=True, exist_ok=True)
@@ -4947,6 +5074,31 @@ def build_all_island(tokens: dict[str, Any], root: Path) -> list[Path]:
         ip = icons_dir / fname
         ip.write_bytes(render_hugeicon_svg(hname, size=24, stroke=scol, stroke_width=sw))
         written.append(ip)
+    cal_svg = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="24" height="24" viewBox="0 0 24 24" shape-rendering="geometricPrecision">\n'
+        f'  <rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="{c["ink"]}" stroke-width="2.2" stroke-linejoin="round"/>\n'
+        f'  <line x1="8" y1="2.5" x2="8" y2="7" stroke="{c["ink"]}" stroke-width="2.2" stroke-linecap="round"/>\n'
+        f'  <line x1="16" y1="2.5" x2="16" y2="7" stroke="{c["ink"]}" stroke-width="2.2" stroke-linecap="round"/>\n'
+        f'  <line x1="3" y1="10" x2="21" y2="10" stroke="{c["ink"]}" stroke-width="2.2"/>\n'
+        f'  <line x1="7.5" y1="15" x2="11.5" y2="15" stroke="{c["ink"]}" stroke-width="2.2" stroke-linecap="round"/>\n'
+        f'  <line x1="14.5" y1="15" x2="16.5" y2="15" stroke="{c["ink"]}" stroke-width="2.2" stroke-linecap="round"/>\n'
+        "</svg>\n"
+    ).encode("utf-8")
+    cal_path = icons_dir / "calendar-ink.svg"
+    cal_path.write_bytes(cal_svg)
+    written.append(cal_path)
+    timer_svg = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="24" height="24" viewBox="0 0 24 24" shape-rendering="geometricPrecision">\n'
+        f'  <line x1="9.5" y1="2.5" x2="14.5" y2="2.5" stroke="{c["ink"]}" stroke-width="2.2" stroke-linecap="round"/>\n'
+        f'  <circle cx="12" cy="13.5" r="8" fill="none" stroke="{c["ink"]}" stroke-width="2.2"/>\n'
+        f'  <path d="M12 9.5V13.5L15 15.5" fill="none" stroke="{c["ink"]}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>\n'
+        "</svg>\n"
+    ).encode("utf-8")
+    timer_path = icons_dir / "timer-ink.svg"
+    timer_path.write_bytes(timer_svg)
+    written.append(timer_path)
 
     for w_kind in ("clear-day", "clear-night", "partly-cloudy-day", "partly-cloudy-night", "overcast", "fog", "drizzle", "rain", "heavy-rain", "thunderstorm", "snow"):
         wp = icons_dir / f"weather-{w_kind}.svg"

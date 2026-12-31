@@ -164,7 +164,7 @@ KWin.TabBoxSwitcher {
                                                 anchors.fill: parent
                                                 radius: 8
                                                 color: "transparent"
-                                                border.color: "#1C1B19"
+                                                border.color: cardSlot.selected ? "#1C1B19" : "#1C1B19"
                                                 border.width: 2
                                                 shadow.size: 0
                                             }
@@ -173,7 +173,7 @@ KWin.TabBoxSwitcher {
                                         Text {
                                             Layout.fillWidth: true
                                             text: model.caption || "Window"
-                                            color: "#1C1B19"
+                                            color: cardSlot.selected ? "#1C1B19" : "#1C1B19"
                                             font.family: "Plus Jakarta Sans"
                                             font.pixelSize: 12
                                             font.weight: cardSlot.selected ? Font.Bold : Font.DemiBold

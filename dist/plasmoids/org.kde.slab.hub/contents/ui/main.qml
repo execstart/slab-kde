@@ -97,6 +97,19 @@ PlasmoidItem {
         }
     }
 
+    Timer {
+        id: prewarmTimer
+        interval: 300
+        running: true
+        repeat: false
+        onTriggered: {
+            if (!hubLoader.item) {
+                hubLoader.setSource("HubOverlay.qml", { hubRoot: root, startOpen: root.hubOpen })
+                hubLoader.active = true
+            }
+        }
+    }
+
     Loader {
         id: hubLoader
         active: false
@@ -110,11 +123,16 @@ PlasmoidItem {
 
     onHubOpenChanged: {
         if (root.hubOpen) {
-            hubLoader.setSource("HubOverlay.qml", { hubRoot: root })
-            hubLoader.active = true
+            if (hubLoader.item) {
+                hubLoader.item.openOverlay()
+            } else {
+                hubLoader.setSource("HubOverlay.qml", { hubRoot: root, startOpen: true })
+                hubLoader.active = true
+            }
         } else {
-            hubLoader.active = false
-            hubLoader.source = ""
+            if (hubLoader.item) {
+                hubLoader.item.closeOverlay()
+            }
         }
     }
 

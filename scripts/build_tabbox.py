@@ -11,6 +11,37 @@ def write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def _tabbox_variant_tokens(tokens: dict[str, Any], variant: str) -> dict[str, Any]:
+    if variant == "light":
+        return tokens
+    dk = tokens["dark"]
+    return {
+        **tokens,
+        "meta": {
+            **tokens["meta"],
+            "slug": "slab-dark",
+            "display_name": "Slab Dark",
+        },
+        "colors": {
+            **tokens["colors"],
+            "canvas": dk["surface_canvas"],
+            "canvas_alt": dk["surface_sidebar_recessed"],
+            "surface": dk["surface_card"],
+            "ink": dk["ink_primary"],
+            "ink_inactive": dk["ink_muted"],
+            "accent_secondary": dk["hero_yellow"],
+            "ink_on_accent": dk["titlebar_active_fg"],
+            "dialog_border": dk["border_primary"],
+            "shadow_color": dk["shadow_hard"],
+            "card_idle_border": dk["border_subtle"],
+            "card_hover_border": dk["ink_primary"],
+            "card_selected_border": dk["hero_yellow"],
+            "thumb_border_idle": dk["border_subtle"],
+            "thumb_border_selected": dk["titlebar_active_fg"],
+        },
+    }
+
+
 def build_metadata_json(tokens: dict[str, Any]) -> str:
     m = tokens["meta"]
     payload = {
@@ -18,7 +49,7 @@ def build_metadata_json(tokens: dict[str, Any]) -> str:
         "KPlugin": {
             "Authors": [{"Email": m["author_email"], "Name": m["author_name"]}],
             "Category": "Window Switchers",
-            "Description": "Slab Light Swiss Neo-Brutalist Alt+Tab Window Switcher for KDE Plasma 6",
+            "Description": f"{m['display_name']} Swiss Neo-Brutalist Alt+Tab Window Switcher for KDE Plasma 6",
             "Icon": "preferences-system-windows-switcher",
             "Id": m["slug"],
             "License": m["license_code"],
@@ -40,6 +71,14 @@ def build_main_qml(tokens: dict[str, Any]) -> str:
     r_popup = rad["radius_popup"]
     r_card = rad["radius_card"]
     r_ctrl = rad["radius_control"]
+    shadow_color = c.get("shadow_color", c["ink"])
+    dialog_border = c.get("dialog_border", c["ink"])
+    card_selected_border = c.get("card_selected_border", c["ink"])
+    card_hover_border = c.get("card_hover_border", c["ink"])
+    card_idle_border = c.get("card_idle_border", c["ink_inactive"])
+    thumb_border_idle = c.get("thumb_border_idle", c["ink"])
+    thumb_border_selected = c.get("thumb_border_selected", c["ink"])
+    caption_selected_fg = c.get("ink_on_accent", c["ink"])
     return f"""import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.core as PlasmaCore
@@ -79,7 +118,7 @@ KWin.TabBoxSwitcher {{
                     width: dialogMainItem.innerW
                     height: dialogMainItem.innerH
                     radius: {r_popup}
-                    color: "{c['ink']}"
+                    color: "{shadow_color}"
                     shadow.size: 0
                 }}
 
@@ -90,7 +129,7 @@ KWin.TabBoxSwitcher {{
                     height: dialogMainItem.innerH
                     radius: {r_popup}
                     color: "{c['canvas']}"
-                    border.color: "{c['ink']}"
+                    border.color: "{dialog_border}"
                     border.width: 2
                     shadow.size: 0
 
@@ -156,7 +195,7 @@ KWin.TabBoxSwitcher {{
                                     width: cardSlot.width - 10
                                     height: cardSlot.height - 10
                                     radius: {r_card}
-                                    color: "{c['ink']}"
+                                    color: "{shadow_color}"
                                     shadow.size: 0
                                 }}
 
@@ -167,7 +206,7 @@ KWin.TabBoxSwitcher {{
                                     height: cardSlot.height - 10
                                     radius: {r_card}
                                     color: cardSlot.selected ? "{c['accent_secondary']}" : "{c['surface']}"
-                                    border.color: cardSlot.selected ? "{c['ink']}" : (cardSlot.containsMouse ? "{c['ink']}" : "{c['ink_inactive']}")
+                                    border.color: cardSlot.selected ? "{card_selected_border}" : (cardSlot.containsMouse ? "{card_hover_border}" : "{card_idle_border}")
                                     border.width: cardSlot.selected ? 2 : 1.5
                                     shadow.size: 0
 
@@ -206,7 +245,7 @@ KWin.TabBoxSwitcher {{
                                                 anchors.fill: parent
                                                 radius: {r_ctrl}
                                                 color: "transparent"
-                                                border.color: "{c['ink']}"
+                                                border.color: cardSlot.selected ? "{thumb_border_selected}" : "{thumb_border_idle}"
                                                 border.width: 2
                                                 shadow.size: 0
                                             }}
@@ -215,7 +254,7 @@ KWin.TabBoxSwitcher {{
                                         Text {{
                                             Layout.fillWidth: true
                                             text: model.caption || "Window"
-                                            color: "{c['ink']}"
+                                            color: cardSlot.selected ? "{caption_selected_fg}" : "{c['ink']}"
                                             font.family: "{ui_font}"
                                             font.pixelSize: 12
                                             font.weight: cardSlot.selected ? Font.Bold : Font.DemiBold
@@ -237,12 +276,17 @@ KWin.TabBoxSwitcher {{
 
 
 def build_all_tabbox(tokens: dict[str, Any], root: Path) -> list[Path]:
-    base = root / "dist" / "kwin" / "tabbox" / tokens["meta"]["slug"]
-    meta = base / "metadata.json"
-    qml = base / "contents" / "ui" / "main.qml"
-    write_text(meta, build_metadata_json(tokens))
-    write_text(qml, build_main_qml(tokens))
-    return [meta, qml]
+    written: list[Path] = []
+    variants = ("light", "dark") if "dark" in tokens else ("light",)
+    for variant in variants:
+        vt = _tabbox_variant_tokens(tokens, variant)
+        base = root / "dist" / "kwin" / "tabbox" / vt["meta"]["slug"]
+        meta = base / "metadata.json"
+        qml = base / "contents" / "ui" / "main.qml"
+        write_text(meta, build_metadata_json(vt))
+        write_text(qml, build_main_qml(vt))
+        written.extend([meta, qml])
+    return written
 
 
 if __name__ == "__main__":

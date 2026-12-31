@@ -1,5 +1,5 @@
 {
-  "version": "1.2.5",
+  "version": "1.2.6",
   "widgets": [
     {
       "id": "clock-slab",
@@ -39,7 +39,7 @@
       "title": "Stopwatch & Timer",
       "description": "Simple stopwatch and focus timer.",
       "sizeTag": "COMPACT",
-      "sizeLabel": "248\u00d7224",
+      "sizeLabel": "262\u00d7238",
       "icon": "../icons/w-timer.svg",
       "tint": "#FFC078",
       "status": "Desktop widget",

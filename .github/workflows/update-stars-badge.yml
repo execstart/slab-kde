@@ -1,0 +1,76 @@
+name: Update Stars Badge
+
+on:
+  watch:
+    types: [started]
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-stars-badge
+  cancel-in-progress: false
+
+jobs:
+  update-stars-badge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main (shallow)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Fetch star count and render Slab stars.svg
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          STARS="$(python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.request
+
+          repo = os.environ["REPO"]
+          token = os.environ["GH_TOKEN"]
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}",
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {token}",
+                  "User-Agent": "slab-kde-stars-badge",
+              },
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              if resp.status != 200:
+                  raise RuntimeError(f"GitHub API returned HTTP {resp.status}")
+              data = json.loads(resp.read().decode("utf-8"))
+          count = data.get("stargazers_count")
+          if not isinstance(count, int) or count < 0:
+              raise RuntimeError(f"Invalid stargazers_count: {count!r}")
+          print(count)
+          PY
+          )"
+          echo "Fetched stargazers_count=${STARS}"
+          rm -rf /tmp/stars-badge
+          mkdir -p /tmp/stars-badge
+          python3 scripts/build_badges.py --stars "$STARS" --out /tmp/stars-badge/stars.svg
+          test -s /tmp/stars-badge/stars.svg
+
+      - name: Publish stars.svg to orphan badges branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd /tmp/stars-badge
+          git init -b badges
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stars.svg
+          git commit -m "chore: update stars badge"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          git push --force origin HEAD:refs/heads/badges

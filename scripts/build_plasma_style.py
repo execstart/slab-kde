@@ -57,7 +57,11 @@ def build_metadata_json(tokens: dict[str, Any]) -> str:
         "KPlugin": {
             "Authors": [{"Email": m["author_email"], "Name": m["author_name"]}],
             "Category": "Plasma Theme",
-            "Description": "Slab Light Swiss Print and Tactile Bento theme for KDE Plasma 6",
+            "Description": (
+                "Slab Dark Warm Obsidian Neo-Brutalist theme for KDE Plasma 6"
+                if m["slug"] == "slab-dark"
+                else "Slab Light Swiss Print and Tactile Bento theme for KDE Plasma 6"
+            ),
             "Id": m["slug"],
             "License": m["license_code"],
             "Name": m["display_name"],
@@ -573,6 +577,7 @@ def _svg_tasks(c: dict[str, str], rad: dict[str, Any], g: dict[str, Any]) -> byt
     doc = SvgDocument(600, 520)
     bw = g["border_sm"]
     r = rad["radius_control"]
+    is_dark = "border_primary" in c
     doc.add_hint_stretch_borders(10, 10)
 
     def spec_for(edge: str, cap_pad: int, span: int) -> NineSliceSpec:
@@ -607,7 +612,7 @@ def _svg_tasks(c: dict[str, str], rad: dict[str, Any], g: dict[str, Any]) -> byt
                 ox,
                 oy,
                 sp,
-                fill=c["canvas"],
+                fill=c["surface_alt"] if is_dark else c["canvas"],
                 border_color=c.get("border_primary", c["ink"]),
                 border_w=bw,
                 radius=r,
@@ -622,8 +627,8 @@ def _svg_tasks(c: dict[str, str], rad: dict[str, Any], g: dict[str, Any]) -> byt
                 ox,
                 oy,
                 sp,
-                fill=c["tint_yellow"],
-                border_color=c.get("border_primary", c["ink"]),
+                fill=c["accent_selection_soft"] if is_dark else c["tint_yellow"],
+                border_color=c.get("selection_border", c["accent_primary"]) if is_dark else c.get("border_primary", c["ink"]),
                 border_w=bw,
                 radius=r,
                 inset=card_inset,
@@ -637,18 +642,31 @@ def _svg_tasks(c: dict[str, str], rad: dict[str, Any], g: dict[str, Any]) -> byt
                 ox,
                 oy,
                 sp,
-                fill=c["tint_coral"],
-                border_color=c.get("border_primary", c["ink"]),
+                fill="#4A2320" if is_dark else c["tint_coral"],
+                border_color=c["tint_coral"] if is_dark else c.get("border_primary", c["ink"]),
                 border_w=bw,
                 radius=r,
                 inset=card_inset,
             )
-            _attach_card_bar(doc, pfx, ox, oy, sp, bar_w=24, bar_h=4, bar_color=c["accent_primary"], edge=edge, rad=3, card_inset=card_inset, border_w=bw)
+            _attach_card_bar(
+                doc,
+                pfx,
+                ox,
+                oy,
+                sp,
+                bar_w=24,
+                bar_h=4,
+                bar_color=c["tint_coral"] if is_dark else c["accent_primary"],
+                edge=edge,
+                rad=3,
+                card_inset=card_inset,
+                border_w=bw,
+            )
             tr_grp = doc.root.find(f".//{{{SVG_NS}}}g[@id='{pfx}-topright']")
             if tr_grp is not None:
                 hx = ox + sp.total_w - 11
                 hy = oy + card_inset[1] + 2
-                doc.add_path(f"M {hx} {hy} L {hx + 6} {hy} L {hx + 6} {hy + 6} Z", fill=c["ink"], parent=tr_grp)
+                doc.add_path(f"M {hx} {hy} L {hx + 6} {hy} L {hx + 6} {hy + 6} Z", fill=c["tint_coral"] if is_dark else c["ink"], parent=tr_grp)
         else:
             sp = spec_for(edge, 8, 24)
             _emit_task_indicator(doc, pfx, ox, oy, sp, bar_w=36, bar_h=8, bar_color=c["ink"], edge=edge, rad=3, bottom_gap=4)
@@ -1006,13 +1024,18 @@ def _svg_checkmarks(c: dict[str, str]) -> bytes:
 def _svg_radiobutton(c: dict[str, str], g: dict[str, Any]) -> bytes:
     doc = SvgDocument(160, 80)
     doc.add_hint_rect("hint-size", 4, 4, 18, 18)
+    is_dark = "border_primary" in c
+    hover_fill = c["surface_alt"] if is_dark else c["accent_secondary"]
+    hover_border = c["accent_primary"] if is_dark else c["ink"]
+    pressed_fill = c["accent_selection_soft"] if is_dark else c["accent_secondary"]
+    pressed_border = c["accent_primary"] if is_dark else c["ink"]
 
     for idx, (rid, fill, border) in enumerate(
         (
             ("normal", c["surface"], c["ink"]),
-            ("hover", c["accent_secondary"], c["ink"]),
+            ("hover", hover_fill, hover_border),
             ("focus", c["surface"], c["accent_primary"]),
-            ("pressed", c["accent_secondary"], c["ink"]),
+            ("pressed", pressed_fill, pressed_border),
             ("checked", c["accent_secondary"], c["ink"]),
         )
     ):

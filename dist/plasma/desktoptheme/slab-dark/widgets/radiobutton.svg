@@ -5,13 +5,13 @@
     <path d="M 1 9 A 8 8 0 1 0 17 9 A 8 8 0 1 0 1 9 Z" fill="#24221F" stroke="#F4EFE6" stroke-width="2"/>
   </g>
   <g id="hover" inkscape:label="#hover" transform="translate(34, 28)">
-    <path d="M 1 9 A 8 8 0 1 0 17 9 A 8 8 0 1 0 1 9 Z" fill="#FFE066" stroke="#F4EFE6" stroke-width="2"/>
+    <path d="M 1 9 A 8 8 0 1 0 17 9 A 8 8 0 1 0 1 9 Z" fill="#2F2C27" stroke="#FFE066" stroke-width="2"/>
   </g>
   <g id="focus" inkscape:label="#focus" transform="translate(58, 28)">
     <path d="M 1 9 A 8 8 0 1 0 17 9 A 8 8 0 1 0 1 9 Z" fill="#24221F" stroke="#FFE066" stroke-width="2"/>
   </g>
   <g id="pressed" inkscape:label="#pressed" transform="translate(82, 28)">
-    <path d="M 1 9 A 8 8 0 1 0 17 9 A 8 8 0 1 0 1 9 Z" fill="#FFE066" stroke="#F4EFE6" stroke-width="2"/>
+    <path d="M 1 9 A 8 8 0 1 0 17 9 A 8 8 0 1 0 1 9 Z" fill="#36301C" stroke="#FFE066" stroke-width="2"/>
   </g>
   <g id="checked" inkscape:label="#checked" transform="translate(106, 28)">
     <path d="M 1 9 A 8 8 0 1 0 17 9 A 8 8 0 1 0 1 9 Z" fill="#FFE066" stroke="#F4EFE6" stroke-width="2"/>

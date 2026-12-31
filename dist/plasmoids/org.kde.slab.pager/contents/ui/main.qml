@@ -35,9 +35,11 @@ PlasmoidItem {
     readonly property int rCard: 10
     readonly property int rMicro: 5
     readonly property string customWallpapersJson: Plasmoid.configuration.customWallpapers || ""
+    readonly property string wallpaperStamp: Plasmoid.configuration.wallpaperStamp || ""
+    onWallpaperStampChanged: root.refreshLiveWallpaper()
     readonly property string resolverScriptPath: localPathFromUrl(Qt.resolvedUrl("../scripts/resolve_live_wallpaper.py"))
     readonly property string dataLocStr: StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString()
-    readonly property string fallbackWallpaperUrl: toFileUrl(dataLocStr + "/wallpapers/SlabLight/slab-light-editorial-4k.png")
+    readonly property string fallbackWallpaperUrl: toFileUrl(dataLocStr + (isDark ? "/wallpapers/SlabDark/slab-dark-editorial-4k.png" : "/wallpapers/SlabLight/slab-light-editorial-4k.png"))
     property string liveWallpaperUrl: ""
 
     readonly property var desktopList: desktopInfo.desktopIds.length > 0 ? desktopInfo.desktopIds : [1]
@@ -244,7 +246,7 @@ PlasmoidItem {
                             color: tileWrap.isHovered ? root.surfaceColor : root.sandColor
                             shadow.size: 0
                             border.color: root.frameColor
-                            border.width: 1.5
+                            border.width: 2
                             Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
                         }
 
@@ -261,8 +263,8 @@ PlasmoidItem {
                                 property string requestedSource: root.wallpaperForDesktop(index)
                                 source: (usingFallback && root.fallbackWallpaperUrl.length > 0) ? root.fallbackWallpaperUrl : requestedSource
                                 onRequestedSourceChanged: usingFallback = false
-                                onStatusChanged: function(status) {
-                                    if (status === Image.Error && !usingFallback && root.fallbackWallpaperUrl.length > 0) {
+                                onStatusChanged: {
+                                    if ((status === Image.Error || status === Image.Null) && !usingFallback && root.fallbackWallpaperUrl.length > 0) {
                                         usingFallback = true
                                     }
                                 }
@@ -288,7 +290,7 @@ PlasmoidItem {
                             color: "transparent"
                             shadow.size: 0
                             border.color: tileWrap.isCurrent ? root.frameColor : (tileWrap.isHovered ? root.yellowColor : root.mutedInk)
-                            border.width: 1.5
+                            border.width: tileWrap.isCurrent ? 2 : 1
                             Behavior on border.color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
                         }
 
@@ -303,7 +305,7 @@ PlasmoidItem {
                             anchors.bottomMargin: 4
                             color: tileWrap.isCurrent ? root.yellowColor : (tileWrap.isHovered ? root.selectionSoft : root.surfaceColor)
                             border.color: tileWrap.isCurrent ? root.frameColor : (root.isDark ? root.cBorder : root.mutedInk)
-                            border.width: 1.5
+                            border.width: tileWrap.isCurrent ? 2 : 1
                             Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
                             Behavior on border.color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
                             Text {

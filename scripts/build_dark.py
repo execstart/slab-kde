@@ -108,6 +108,9 @@ def dark_tokens(tokens: dict[str, Any]) -> dict[str, Any]:
             "pastel_lilac": dk["lilac"],
             "pastel_apricot": dk["apricot"],
             "accent_selection_soft": dk["selection_bg"],
+            "bracket_matching": "#4A3F1A",
+            "search_highlight": "#4A3F1A",
+            "replace_highlight": "#3B2B52",
             "accent_danger": dk["danger"],
             "accent_danger_hover": dk["danger_hover"],
             "accent_danger_pressed": dk["danger_pressed"],
@@ -191,7 +194,7 @@ def render_dark_colors(dt: dict[str, Any], *, include_color_effects: bool) -> st
         "Colors:Tooltip": _group(topbar, muted, ink, ink_muted, dk),
         "Colors:Complementary": _group(topbar, muted, ink, ink_muted, dk),
     }
-    selection = _group(dk["selection_bg"], dk["titlebar_active_bg"], ink, dk["titlebar_active_fg"], dk)
+    selection = _group(dk["selection_bg"], "#403923", ink, ink_muted, dk)
     selection["DecorationFocus"] = dk["selection_border"]
     selection["DecorationHover"] = dk["border_primary"]
     groups["Colors:Selection"] = selection
@@ -323,6 +326,61 @@ def build_all_dark(tokens: dict[str, Any], root: Path) -> list[Path]:
         index_path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
         written.append(index_path)
     style_tag = '<style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:#F4EFE6; }</style>'
+    hub_grid_files = sorted(dark_icons.glob("apps/*/hub-grid.svg")) + [dark_icons / "places" / "48" / "hub-grid.svg"]
+    for hg_path in hub_grid_files:
+        if not hg_path.is_file():
+            continue
+        hg_text = hg_path.read_text(encoding="utf-8")
+        if 'stroke="#1C1B19"' in hg_text and 'fill="none"' in hg_text:
+            hg_updated = hg_text.replace('stroke="#1C1B19"', f'stroke="{dk["ink_primary"]}"')
+            if hg_updated != hg_text:
+                hg_path.write_text(hg_updated, encoding="utf-8", newline="\n")
+                written.append(hg_path)
+    discover_handle_names = (
+        "plasmadiscover.svg",
+        "org.kde.discover.svg",
+        "plasma-discover.svg",
+        "system-software-update.svg",
+        "update-low.svg",
+        "update-none.svg",
+    )
+    discover_handle_src = 'd="M 16,14 Q 16,6 24,6 Q 32,6 32,14" fill="none" stroke="#1C1B19"'
+    discover_handle_dst = f'd="M 16,14 Q 16,6 24,6 Q 32,6 32,14" fill="none" stroke="{dk["ink_primary"]}"'
+    for disc_name in discover_handle_names:
+        for disc_path in sorted(dark_icons.glob(f"apps/*/{disc_name}")):
+            if not disc_path.is_file():
+                continue
+            disc_text = disc_path.read_text(encoding="utf-8")
+            if discover_handle_src in disc_text:
+                disc_updated = disc_text.replace(discover_handle_src, discover_handle_dst, 1)
+                if disc_updated != disc_text:
+                    disc_path.write_text(disc_updated, encoding="utf-8", newline="\n")
+                    written.append(disc_path)
+    dark_tile_icons = (
+        sorted(dark_icons.glob("apps/*/antigravity*.svg"))
+        + sorted(dark_icons.glob("apps/*/konsole.svg"))
+        + sorted(dark_icons.glob("apps/*/org.kde.konsole.svg"))
+        + sorted(dark_icons.glob("apps/*/utilities-terminal.svg"))
+        + [
+            dark_icons / "mimetypes" / "48" / "application-x-shellscript.svg",
+            dark_icons / "mimetypes" / "48" / "text-x-script.svg",
+            dark_icons / "mimetypes" / "48" / "text-x-shellscript.svg",
+        ]
+    )
+    for dt_path in dark_tile_icons:
+        if not dt_path.is_file():
+            continue
+        dt_text = dt_path.read_text(encoding="utf-8")
+        dt_updated = dt_text.replace(
+            'fill="#1C1B19" transform="translate(2,2)"',
+            f'fill="{dk["shadow_hard"]}" transform="translate(2,2)"',
+        ).replace(
+            'fill="#1C1B19" stroke="#1C1B19"',
+            f'fill="{dk["surface_card"]}" stroke="{dk["ink_primary"]}"',
+        )
+        if dt_updated != dt_text:
+            dt_path.write_text(dt_updated, encoding="utf-8", newline="\n")
+            written.append(dt_path)
     for sub in ("places", "categories", "actions", "status", "devices"):
         sub_dir = dark_icons / sub
         if not sub_dir.is_dir():

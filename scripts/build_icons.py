@@ -205,7 +205,7 @@ def _draw_silhouette_48(root: etree._Element, kind: str, c: dict[str, str], acce
         _die_cut_shape(root, d_page, fill if accent else c["surface"], c)
         _sub_path(root, "M 29,3 L 29,13 L 39,13", fill=c["canvas_alt"], stroke=ink, sw="2")
         if kind == "doc_md":
-            _sub_path(root, "M 15,20 L 31,20", stroke=c["accent_primary"], sw="3")
+            _sub_path(root, "M 15,20 L 31,20", stroke=ink, sw="3")
             _sub_path(root, "M 15,27 L 33,27 M 15,34 L 27,34", stroke=ink, sw="2.5")
         elif kind == "doc_pdf":
             _sub_rect(root, 14, 18, 20, 8, rx=2, fill=c["accent_primary"], stroke=ink, sw="1.5")
@@ -225,7 +225,7 @@ def _draw_silhouette_48(root: etree._Element, kind: str, c: dict[str, str], acce
         _sub_path(root, "M 16,14 Q 16,6 24,6 Q 32,6 32,14", stroke=ink, sw="3")
         d_bag = "M 8,14 Q 8,12 10,12 L 38,12 Q 40,12 40,14 L 42,40 Q 42,43 39,43 L 9,43 Q 6,43 6,40 Z"
         _die_cut_shape(root, d_bag, c["accent_tertiary_fill"], c)
-        _sub_path(root, "M 24,20 L 24,32 M 18,27 L 24,34 L 30,27", stroke=c["accent_primary"], sw="3.5")
+        _sub_path(root, "M 24,20 L 24,32 M 18,27 L 24,34 L 30,27", stroke=ink, sw="3.5")
     elif kind == "spectacle":
         d_cam = "M 5,15 Q 5,12 8,12 L 15,12 L 18,7 L 30,7 L 33,12 L 40,12 Q 43,12 43,15 L 43,37 Q 43,40 40,40 L 8,40 Q 5,40 5,37 Z"
         _die_cut_shape(root, d_cam, c["accent_secondary"], c)
@@ -243,7 +243,8 @@ def _draw_silhouette_48(root: etree._Element, kind: str, c: dict[str, str], acce
         _die_cut_circle(root, 24, 25, 18, c["accent_primary"], c)
         _sub_path(root, "M 12,11 C 20,5 32,7 37,15 C 31,12 24,13 21,17 Z", fill=c["accent_secondary"], stroke=ink, sw="2")
         _sub_circle(root, 25, 27, 10, fill=c["accent_indigo"], stroke=ink, sw="2")
-        _sub_path(root, "M 15,27 C 19,22 25,22 29,28 C 32,33 36,34 40,30", stroke=c["accent_secondary"], sw="3")
+        _sub_path(root, "M 15,27 C 19,22 25,22 29,28 C 32,33 36,34 40,30", stroke=ink, sw="4.8")
+        _sub_path(root, "M 15,27 C 19,22 25,22 29,28 C 32,33 36,34 40,30", stroke=c["accent_secondary"], sw="2.6")
     elif kind == "chrome":
         _die_cut_circle(root, 24, 24, 19, c["surface"], c)
         _sub_path(root, "M 24,24 L 8,16 A 18,18 0 0 1 40,16 Z", fill=c["chrome_red"], stroke=ink, sw="1.5")
@@ -262,7 +263,7 @@ def _draw_silhouette_48(root: etree._Element, kind: str, c: dict[str, str], acce
         d_shield = "M 7,10 Q 7,7 10,7 L 38,7 Q 41,7 41,10 L 41,38 Q 41,41 38,41 L 10,41 Q 7,41 7,38 Z"
         _die_cut_shape(root, d_shield, c["accent_tertiary_fill"], c)
         _sub_path(root, "M 18,17 L 12,24 L 18,31 M 30,17 L 36,24 L 30,31", stroke=ink, sw="3")
-        _sub_path(root, "M 26,15 L 22,33", stroke=c["accent_primary"], sw="2.5")
+        _sub_path(root, "M 26,15 L 22,33", stroke=ink, sw="2.5")
     elif kind == "antigravity":
         d_tri = "M 24,5 L 43,41 L 33,41 L 24,23 L 15,41 L 5,41 Z"
         _die_cut_shape(root, d_tri, ink, c)
@@ -329,8 +330,10 @@ def _draw_24_glyph(
     scale: float = 1.0,
     urgent: bool = False,
     sw: float = 1.5,
+    dark: bool = False,
 ) -> None:
     ink = c["ink"]
+    urgent_stroke = c["accent_primary"] if dark else ink
     grp = etree.SubElement(parent, f"{{{SVG_NS}}}g")
     if ox != 0 or oy != 0 or abs(scale - 1.0) > 1e-6:
         grp.set("transform", f"translate({ox},{oy}) scale({scale:.4f})")
@@ -342,29 +345,29 @@ def _draw_24_glyph(
         if kind == "wifi_25":
             _sub_circle(grp, 12, 18, 2.0, fill=c["accent_primary"], stroke=ink, sw="1.2")
     elif kind == "wifi_off":
-        emit_hugeicon(grp, "WifiDisconnected01Icon", stroke=c["accent_primary"], stroke_width=sw)
+        emit_hugeicon(grp, "WifiDisconnected01Icon", stroke=urgent_stroke, stroke_width=sw)
     elif kind == "wired":
         emit_hugeicon(grp, "ComputerIcon", stroke=ink, stroke_width=sw)
         _sub_circle(grp, 18, 17, 2.2, fill=c["accent_mint"], stroke=ink, sw="1.2")
     elif kind == "airplane":
-        emit_hugeicon(grp, "Airplane01Icon", stroke=c["accent_primary"] if urgent else ink, stroke_width=sw)
+        emit_hugeicon(grp, "Airplane01Icon", stroke=urgent_stroke if urgent else ink, stroke_width=sw)
     elif kind == "vol_3":
         emit_hugeicon(grp, "VolumeHighIcon", stroke=ink, stroke_width=sw)
     elif kind in {"vol_2", "vol_1"}:
         emit_hugeicon(grp, "VolumeLowIcon", stroke=ink, stroke_width=sw)
     elif kind == "vol_0":
         _sub_path(grp, "M 3 9 H 7 L 12 5 V 19 L 7 15 H 3 Z", fill=ink)
-        _sub_path(grp, "M 15 8 L 22 15 M 22 8 L 15 15", stroke=c["accent_primary"], sw="2.6", cap="square", join="miter")
+        _sub_path(grp, "M 15 8 L 22 15 M 22 8 L 15 15", stroke=urgent_stroke, sw="2.6", cap="square", join="miter")
     elif kind == "mic":
-        emit_hugeicon(grp, "MicOff01Icon" if urgent else "Mic01Icon", stroke=c["accent_primary"] if urgent else ink, stroke_width=sw)
+        emit_hugeicon(grp, "MicOff01Icon" if urgent else "Mic01Icon", stroke=urgent_stroke if urgent else ink, stroke_width=sw)
     elif kind.startswith("bat"):
         if "chg" in kind:
             emit_hugeicon(grp, "BatteryCharging01Icon", stroke=ink, stroke_width=sw)
             _sub_rect(grp, 5, 9.5, 6, 5, rx=1, fill=c["accent_mint"])
         elif "000" in kind:
-            emit_hugeicon(grp, "BatteryEmptyIcon", stroke=c["accent_primary"], stroke_width=sw)
+            emit_hugeicon(grp, "BatteryEmptyIcon", stroke=urgent_stroke, stroke_width=sw)
         elif "020" in kind:
-            emit_hugeicon(grp, "BatteryLowIcon", stroke=c["accent_primary"], stroke_width=sw)
+            emit_hugeicon(grp, "BatteryLowIcon", stroke=urgent_stroke, stroke_width=sw)
         elif "040" in kind or "060" in kind:
             emit_hugeicon(grp, "BatteryMedium01Icon", stroke=ink, stroke_width=sw)
         else:
@@ -383,11 +386,13 @@ def _draw_24_glyph(
         _sub_circle(grp, 12, 12, 4.5, fill=c["accent_secondary"])
         emit_hugeicon(grp, "Sun03Icon", stroke=ink, stroke_width=1.5)
     elif kind == "night":
-        emit_hugeicon(grp, "Moon02Icon", stroke=c["accent_primary"] if urgent else ink, stroke_width=sw)
+        emit_hugeicon(grp, "Moon02Icon", stroke=urgent_stroke if urgent else ink, stroke_width=sw)
     elif kind == "usb":
         emit_hugeicon(grp, "UsbIcon", stroke=ink, stroke_width=sw)
     elif kind == "update":
-        emit_hugeicon(grp, "Download04Icon", stroke=c["accent_primary"] if urgent else ink, stroke_width=sw)
+        emit_hugeicon(grp, "Download04Icon", stroke=urgent_stroke if urgent else ink, stroke_width=sw)
+        if urgent and not dark:
+            _sub_circle(grp, 18.5, 5.5, 3, fill=c["accent_primary"], stroke=ink, sw="1.2")
     elif kind == "kdeconnect":
         emit_hugeicon(grp, "SmartPhone01Icon", stroke=ink, stroke_width=sw)
     elif kind == "keyboard":
@@ -517,6 +522,7 @@ def _draw_24_glyph(
 
 def _build_plasma_tray_icons(tokens: dict[str, Any], plasma_icons_dir: Path) -> list[Path]:
     c = tokens["colors"]
+    is_dark = "dark" in str(tokens.get("meta", {}).get("slug", ""))
     written: list[Path] = []
 
     def emit_sheet(filename: str, w: int, h: int, items: list[tuple[str, int, int, str, dict[str, Any]]]) -> None:
@@ -524,7 +530,7 @@ def _build_plasma_tray_icons(tokens: dict[str, Any], plasma_icons_dir: Path) -> 
         for eid, ox, oy, kind, kw in items:
             grp = etree.SubElement(root, f"{{{SVG_NS}}}g", attrib={"id": eid})
             _sub_rect(grp, ox, oy, 22, 22, fill="#000000", opacity="0")
-            _draw_24_glyph(grp, ox, oy, kind, c, scale=22.0 / 24.0, **kw)
+            _draw_24_glyph(grp, ox, oy, kind, c, scale=22.0 / 24.0, dark=is_dark, **kw)
         p = plasma_icons_dir / filename
         _write_bytes(p, _to_bytes(root))
         written.append(p)
@@ -875,7 +881,8 @@ def build_all_icons(tokens: dict[str, Any], root: Path) -> list[Path]:
         target = r
         if mirror:
             target = etree.SubElement(r, f"{{{SVG_NS}}}g", attrib={"transform": "translate(24 0) scale(-1 1)"})
-        _draw_24_glyph(target, 0, 0, kind, c, urgent=urgent, sw=sw_val)
+        dark_theme = "dark" in str(ic.get("theme_slug", ""))
+        _draw_24_glyph(target, 0, 0, kind, c, urgent=urgent, sw=sw_val, dark=dark_theme)
         _make_recolorable(r)
         p = theme_dir / rel
         _write_bytes(p, _to_bytes(r))
@@ -1161,6 +1168,7 @@ def build_all_icons(tokens: dict[str, Any], root: Path) -> list[Path]:
         ("org.mozilla.firefox", "firefox", ""),
         ("chromium", "chrome", ""),
         ("chromium-browser", "chrome", ""),
+        ("org.chromium.Chromium", "chrome", ""),
         ("google-chrome", "chrome", ""),
         ("google-chrome-stable", "chrome", ""),
         ("fedora-logo-icon", "fedora", ""),

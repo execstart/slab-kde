@@ -123,21 +123,52 @@ def load_state() -> dict[str, Any]:
     return data
 
 
+def _safe_int(val: Any, default: int = 0) -> int:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        if isinstance(val, (int, float)):
+            return int(val)
+        if isinstance(val, str):
+            text = val.strip()
+            if not text:
+                return default
+            return int(float(text))
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return default
+
+
+def _safe_bool(val: Any, default: bool = False) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return val != 0
+    if isinstance(val, str):
+        low = val.strip().lower()
+        if low in ("true", "1", "yes", "on"):
+            return True
+        if low in ("false", "0", "no", "off", ""):
+            return False
+    return default
+
+
 def derive(state: dict[str, Any], now: int) -> dict[str, Any]:
     out = dict(state)
     out["now_ms"] = now
-    running = bool(state.get("running"))
-    started = int(state.get("sw_started_ms") or 0)
-    accum = int(state.get("sw_accum_ms") or 0)
-    sw_elapsed = accum + (max(0, now - started) if running and started > 0 and state.get("mode") == "stopwatch" else 0)
+    running = _safe_bool(state.get("running"), False)
+    mode = state.get("mode") if state.get("mode") in ("stopwatch", "timer") else "stopwatch"
+    started = _safe_int(state.get("sw_started_ms"), 0)
+    accum = max(0, _safe_int(state.get("sw_accum_ms"), 0))
+    sw_elapsed = accum + (max(0, now - started) if running and started > 0 and mode == "stopwatch" else 0)
     out["sw_elapsed_ms"] = sw_elapsed
-    end_ms = int(state.get("timer_end_ms") or 0)
-    remaining = int(state.get("timer_remaining_sec") or 0)
-    if running and state.get("mode") == "timer" and end_ms > 0:
+    end_ms = _safe_int(state.get("timer_end_ms"), 0)
+    remaining = max(0, _safe_int(state.get("timer_remaining_sec"), 0))
+    if running and mode == "timer" and end_ms > 0:
         remaining = max(0, int(round((end_ms - now) / 1000.0)))
     out["timer_live_remaining_sec"] = remaining
-    due = running and state.get("mode") == "timer" and end_ms > 0 and now >= end_ms
-    out["due_end_ms"] = end_ms if due and int(state.get("notified_end_ms") or 0) != end_ms else 0
+    due = running and mode == "timer" and end_ms > 0 and now >= end_ms
+    out["due_end_ms"] = end_ms if due and _safe_int(state.get("notified_end_ms"), 0) != end_ms else 0
     return out
 
 
@@ -151,7 +182,7 @@ def _mutate(fn) -> dict[str, Any]:
 
 
 def _fmt_clock(ms: int) -> str:
-    total = max(0, int(ms // 1000))
+    total = max(0, _safe_int(ms, 0) // 1000)
     return f"{total // 60:02d}:{total % 60:02d}"
 
 
@@ -162,13 +193,14 @@ def cmd_get() -> dict[str, Any]:
         out = derive(state, now)
         out["ok"] = True
         out["sw_display"] = _fmt_clock(out["sw_elapsed_ms"])
-        out["timer_display"] = _fmt_clock(int(out["timer_live_remaining_sec"]) * 1000)
-        out["lap_count"] = len(state.get("sw_laps") or [])
+        out["timer_display"] = _fmt_clock(_safe_int(out["timer_live_remaining_sec"], 0) * 1000)
+        laps_raw = state.get("sw_laps")
+        out["lap_count"] = len(laps_raw) if isinstance(laps_raw, list) else 0
         return out
 
 
 def cmd_start_sw(s: dict[str, Any]) -> None:
-    if s.get("running") and s.get("mode") == "stopwatch" and int(s.get("sw_started_ms") or 0) > 0:
+    if _safe_bool(s.get("running")) and s.get("mode") == "stopwatch" and _safe_int(s.get("sw_started_ms"), 0) > 0:
         return
     s["mode"] = "stopwatch"
     s["running"] = True
@@ -176,20 +208,21 @@ def cmd_start_sw(s: dict[str, Any]) -> None:
 
 
 def cmd_pause_sw(s: dict[str, Any]) -> None:
-    if s.get("mode") == "stopwatch" and s.get("running"):
-        started = int(s.get("sw_started_ms") or 0)
-        s["sw_accum_ms"] = int(s.get("sw_accum_ms") or 0) + max(0, _now_ms() - started)
+    if s.get("mode") == "stopwatch" and _safe_bool(s.get("running")):
+        started = _safe_int(s.get("sw_started_ms"), 0)
+        s["sw_accum_ms"] = max(0, _safe_int(s.get("sw_accum_ms"), 0)) + max(0, _now_ms() - started)
         s["sw_started_ms"] = 0
     s["running"] = False
 
 
 def cmd_lap_sw(s: dict[str, Any]) -> None:
-    if s.get("mode") != "stopwatch" or not s.get("running"):
+    if s.get("mode") != "stopwatch" or not _safe_bool(s.get("running")):
         return
     now = _now_ms()
-    total = int(s.get("sw_accum_ms") or 0) + max(0, now - int(s.get("sw_started_ms") or 0))
-    laps = list(s.get("sw_laps") or [])
-    prev = int(laps[-1].get("total", 0)) if laps else 0
+    total = max(0, _safe_int(s.get("sw_accum_ms"), 0)) + max(0, now - _safe_int(s.get("sw_started_ms"), 0))
+    laps_raw = s.get("sw_laps")
+    laps = list(laps_raw) if isinstance(laps_raw, list) else []
+    prev = _safe_int(laps[-1].get("total", 0), 0) if (laps and isinstance(laps[-1], dict)) else 0
     laps.append({"total": total, "split": total - prev})
     s["sw_laps"] = laps
 
@@ -210,7 +243,7 @@ def cmd_set_mode(s: dict[str, Any], mode: str) -> None:
 
 
 def cmd_set_preset(s: dict[str, Any], minutes: int) -> None:
-    minutes = max(1, int(minutes))
+    minutes = max(1, min(1440, _safe_int(minutes, 25)))
     s["timer_preset_min"] = minutes
     s["timer_total_sec"] = minutes * 60
     s["timer_remaining_sec"] = minutes * 60
@@ -219,9 +252,10 @@ def cmd_set_preset(s: dict[str, Any], minutes: int) -> None:
 
 
 def cmd_start_tmr(s: dict[str, Any]) -> None:
-    remaining = int(s.get("timer_remaining_sec") or 0)
+    remaining = max(0, _safe_int(s.get("timer_remaining_sec"), 0))
     if remaining <= 0:
-        remaining = int(s.get("timer_preset_min") or 25) * 60
+        preset = max(1, min(1440, _safe_int(s.get("timer_preset_min"), 25)))
+        remaining = preset * 60
         s["timer_remaining_sec"] = remaining
         s["timer_total_sec"] = remaining
     s["mode"] = "timer"
@@ -231,16 +265,17 @@ def cmd_start_tmr(s: dict[str, Any]) -> None:
 
 
 def cmd_pause_tmr(s: dict[str, Any]) -> None:
-    if s.get("mode") == "timer" and s.get("running"):
-        end_ms = int(s.get("timer_end_ms") or 0)
+    if s.get("mode") == "timer" and _safe_bool(s.get("running")):
+        end_ms = _safe_int(s.get("timer_end_ms"), 0)
         s["timer_remaining_sec"] = max(0, int(round((end_ms - _now_ms()) / 1000.0)))
         s["timer_end_ms"] = 0
     s["running"] = False
 
 
 def cmd_reset_tmr(s: dict[str, Any]) -> None:
-    s["timer_remaining_sec"] = int(s.get("timer_preset_min") or 25) * 60
-    s["timer_total_sec"] = int(s.get("timer_preset_min") or 25) * 60
+    preset = max(1, min(1440, _safe_int(s.get("timer_preset_min"), 25)))
+    s["timer_remaining_sec"] = preset * 60
+    s["timer_total_sec"] = preset * 60
     s["timer_end_ms"] = 0
     s["notified_end_ms"] = 0
     if s.get("mode") == "timer":
@@ -248,7 +283,7 @@ def cmd_reset_tmr(s: dict[str, Any]) -> None:
 
 
 def cmd_mark_notified(s: dict[str, Any], end_ms: int) -> bool:
-    claimed = int(s.get("notified_end_ms") or 0) != end_ms and int(s.get("timer_end_ms") or 0) == end_ms
+    claimed = _safe_int(s.get("notified_end_ms"), 0) != end_ms and _safe_int(s.get("timer_end_ms"), 0) == end_ms
     if claimed:
         s["notified_end_ms"] = end_ms
         s["running"] = False
@@ -281,10 +316,15 @@ def main(argv: list[str]) -> int:
         print(json.dumps(out, separators=(",", ":")))
         return 0
     if cmd == "set-preset" and len(argv) >= 2:
+        raw_min = argv[1].strip()
         try:
-            minutes = int(argv[1])
+            minutes = int(raw_min)
         except ValueError:
-            minutes = 25
+            print(json.dumps({"ok": False, "error": f"invalid preset minutes: {argv[1]}"}, separators=(",", ":")))
+            return 2
+        if minutes < 1 or minutes > 1440:
+            print(json.dumps({"ok": False, "error": "preset minutes must be between 1 and 1440"}, separators=(",", ":")))
+            return 2
         out = _mutate(lambda s: cmd_set_preset(s, minutes))
         out["ok"] = True
         print(json.dumps(out, separators=(",", ":")))

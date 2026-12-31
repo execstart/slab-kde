@@ -6,7 +6,7 @@ if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
   exit 1
 fi
 
-VERSION="1.2.5"
+VERSION="1.2.6"
 SLUG="slab-light"
 SCHEME="SlabLight"
 PROFILE_NAME="Slab Light.profile"
@@ -29,10 +29,21 @@ RESTORE_BASELINE=0
 LIST_BACKUPS=0
 RESET_APPEARANCE=0
 REMOVE_SDDM=0
+CLEANUP_TMP=()
+
+cleanup_tmp() {
+  local _t
+  if [[ ${#CLEANUP_TMP[@]} -gt 0 ]]; then
+    for _t in "${CLEANUP_TMP[@]}"; do
+      [[ -n "$_t" ]] && rm -rf "$_t" 2>/dev/null || true
+    done
+  fi
+}
+trap cleanup_tmp EXIT
 
 usage() {
   cat <<EOF
-Slab KDE (slab-light / slab-dark) v${VERSION} — Uninstaller
+Slab KDE (slab-light / slab-dark) v${VERSION} - Uninstaller
 
 Usage:
   ./uninstall.sh [OPTIONS]
@@ -109,12 +120,48 @@ fi
 
 if [[ "$CUSTOM_PREFIX" -eq 1 ]]; then
   CONFIG_DIR="${PREFIX}/.config"
+  STATE_DIR="${PREFIX}/.local/state"
+  BACKUP_ROOT="${STATE_DIR}/slab-light/backups"
+  BASELINE_DIR="${BACKUP_ROOT}/baseline"
+  DARK_BASELINE_DIR="${STATE_DIR}/slab-dark/backups/baseline"
 fi
+
+canonical_path() {
+  local p="$1"
+  if command -v readlink >/dev/null 2>&1; then
+    readlink -f "$p" 2>/dev/null || printf '%s\n' "$p"
+  elif command -v realpath >/dev/null 2>&1; then
+    realpath "$p" 2>/dev/null || printf '%s\n' "$p"
+  else
+    printf '%s\n' "$p"
+  fi
+}
 
 IS_SANDBOX_HOME=0
 REAL_HOME="$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6 || true)"
-if [[ -n "$REAL_HOME" && "$HOME" != "$REAL_HOME" ]]; then
-  IS_SANDBOX_HOME=1
+if [[ -n "$REAL_HOME" ]]; then
+  CANON_REAL_HOME="$(canonical_path "$REAL_HOME")"
+  CANON_HOME="$(canonical_path "${HOME:-}")"
+  if [[ "$CANON_HOME" != "$CANON_REAL_HOME" ]]; then
+    IS_SANDBOX_HOME=1
+  else
+    _home_prefix="${CANON_REAL_HOME%/}"
+    for _xdg_var in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME; do
+      _xdg_val="${!_xdg_var:-}"
+      if [[ -n "$_xdg_val" ]]; then
+        _canon_xdg="$(canonical_path "$_xdg_val")"
+        case "$_canon_xdg" in
+          "$CANON_REAL_HOME"|"${_home_prefix}/"*) ;;
+          *) IS_SANDBOX_HOME=1; break ;;
+        esac
+      fi
+    done
+  fi
+fi
+
+if [[ "$REMOVE_SDDM" -eq 1 && ( "$CUSTOM_PREFIX" -eq 1 || "$IS_SANDBOX_HOME" -eq 1 ) ]]; then
+  echo "ERROR: --remove-sddm modifies system-wide /usr/share/sddm and /etc/sddm.conf.d and cannot be used with --prefix or a sandboxed HOME/XDG environment." >&2
+  exit 2
 fi
 
 remove_target() {
@@ -312,6 +359,7 @@ if [[ "$CUSTOM_PREFIX" -eq 0 ]]; then
 fi
 shopt -u nullglob
 remove_target "${PREFIX}/kwin/tabbox/${SLUG}"
+remove_target "${PREFIX}/kwin/tabbox/${DARK_SLUG}"
 remove_target "${PREFIX}/kwin/scripts/slab-krunner-pos"
 remove_target "${PREFIX}/kwin/scripts/slab-window-gaps"
 remove_target "${PREFIX}/konsole/${SCHEME}.colorscheme"
@@ -346,14 +394,16 @@ if [[ "$CUSTOM_PREFIX" -eq 0 ]]; then
   remove_target "${PREFIX}/slab-light/sticker-venv"
   remove_target "${XDG_CACHE_HOME:-$HOME/.cache}/slab-light/models/u2netp.onnx"
 fi
-if [[ "$RESTORE_LATEST" -eq 1 && -f "${PREFIX}/slab-light/scratch_note.txt" ]]; then
-  mkdir -p "${STATE_DIR}/slab-light"
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "[dry-run] preserve ${PREFIX}/slab-light/scratch_note.txt to ${STATE_DIR}/slab-light/scratch_note.txt"
-  else
-    cp "${PREFIX}/slab-light/scratch_note.txt" "${STATE_DIR}/slab-light/scratch_note.txt"
+for _slab_user_file in scratch_note.txt tasks.json events.json hub_config.json; do
+  if [[ -f "${PREFIX}/slab-light/${_slab_user_file}" ]]; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      echo "[dry-run] preserve ${PREFIX}/slab-light/${_slab_user_file} to ${STATE_DIR}/slab-light/${_slab_user_file}"
+    else
+      mkdir -p "${STATE_DIR}/slab-light"
+      cp -a "${PREFIX}/slab-light/${_slab_user_file}" "${STATE_DIR}/slab-light/${_slab_user_file}"
+    fi
   fi
-fi
+done
 remove_target "${PREFIX}/fonts/${SLUG}"
 remove_target "${PREFIX}/org.kde.syntax-highlighting/themes/${SLUG}.theme"
 remove_target "${PREFIX}/org.kde.syntax-highlighting/themes/${DARK_SLUG}.theme"
@@ -369,6 +419,10 @@ for gtk_ver in gtk-3.0 gtk-4.0; do
   remove_target "${gtk_dir}/${SLUG}-override.css"
   remove_target "${gtk_dir}/${DARK_SLUG}-override.css"
   gtk_css="${gtk_dir}/gtk.css"
+  if [[ -L "$gtk_css" ]]; then
+    echo "WARNING: $gtk_css is a symlink; skipping GTK CSS cleanup to protect externally managed dotfiles." >&2
+    continue
+  fi
   if [[ -f "$gtk_css" ]]; then
     if [[ "$DRY_RUN" -eq 1 ]]; then
       echo "[dry-run] strip SLAB OVERRIDE block and legacy raw Slab CSS from $gtk_css"
@@ -431,9 +485,16 @@ else:
 ' "$gtk_css"
     fi
   fi
-  shopt -s nullglob
-  gtk_baks=("${gtk_css}".bak.*)
-  shopt -u nullglob
+  gtk_baks=()
+  _gtk_bak_list="${STATE_DIR}/slab-light/gtk_backups.list"
+  if [[ -f "$_gtk_bak_list" ]]; then
+    while IFS= read -r _recorded_bak; do
+      [[ -n "$_recorded_bak" ]] || continue
+      if [[ "$_recorded_bak" == "${gtk_css}.bak."* && -f "$_recorded_bak" ]]; then
+        gtk_baks+=("$_recorded_bak")
+      fi
+    done < "$_gtk_bak_list"
+  fi
   if [[ ${#gtk_baks[@]} -gt 0 ]]; then
     baseline_gtk="${BASELINE_DIR}/${gtk_ver}/gtk.css"
     if [[ -f "$baseline_gtk" ]]; then
@@ -455,11 +516,26 @@ else:
     done
   fi
 done
+if [[ -f "${STATE_DIR}/slab-light/gtk_backups.list" ]]; then
+  remove_target "${STATE_DIR}/slab-light/gtk_backups.list"
+fi
 
 if [[ "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 ]]; then
   CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}"
   remove_target "${CACHE_DIR}/plasma_theme_${SLUG}"*
   remove_target "${CACHE_DIR}/plasma_theme_${DARK_SLUG}"*
+fi
+
+WAS_SLAB_ACTIVE=0
+if [[ "$(ini_read "${CONFIG_DIR}/plasmarc" "Theme" "name")" == "$SLUG" ]] \
+  || [[ "$(ini_read "${CONFIG_DIR}/plasmarc" "Theme" "name")" == "$DARK_SLUG" ]] \
+  || [[ "$(ini_read "${CONFIG_DIR}/kdeglobals" "KDE" "LookAndFeelPackage")" == "$LNF_ID" ]] \
+  || [[ "$(ini_read "${CONFIG_DIR}/kdeglobals" "KDE" "LookAndFeelPackage")" == "$DARK_LNF_ID" ]] \
+  || [[ "$(ini_read "${CONFIG_DIR}/kdeglobals" "General" "ColorScheme")" == "$SCHEME" ]] \
+  || [[ "$(ini_read "${CONFIG_DIR}/kdeglobals" "General" "ColorScheme")" == "$DARK_SCHEME" ]] \
+  || [[ "$(ini_read "${CONFIG_DIR}/kwinrc" "org.kde.kdecoration2" "theme")" == "__aurorae__svg__${SLUG}" ]] \
+  || [[ "$(ini_read "${CONFIG_DIR}/kwinrc" "org.kde.kdecoration2" "theme")" == "__aurorae__svg__${DARK_SLUG}" ]]; then
+  WAS_SLAB_ACTIVE=1
 fi
 
 if [[ -n "$restore_dir" ]]; then
@@ -501,43 +577,67 @@ PY
   done <<< "$RESTORE_LIST"
 elif [[ "$RESTORE_LATEST" -eq 1 ]]; then
   if [[ "$CUSTOM_PREFIX" -eq 0 ]]; then
-    echo "No backup snapshot found; cleaning stale Slab references and resetting appearance to Breeze..."
-    if [[ "$DRY_RUN" -eq 1 ]]; then
-      echo "[dry-run] kwriteconfig6 reset ColorScheme/Theme/LookAndFeelPackage/KSplash/kwinrc decoration to Breeze"
-      echo "[dry-run] plasma-apply-lookandfeel -a org.kde.breeze.desktop --resetLayout"
-    elif [[ "$IS_SANDBOX_HOME" -eq 0 ]]; then
-      command -v plasma-apply-colorscheme >/dev/null 2>&1 && plasma-apply-colorscheme BreezeLight >/dev/null 2>&1 || true
-      command -v plasma-apply-desktoptheme >/dev/null 2>&1 && plasma-apply-desktoptheme default >/dev/null 2>&1 || true
-      command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --file "${CONFIG_DIR}/kdeglobals" --group KDE --key LookAndFeelPackage org.kde.breeze.desktop || true
-      command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --file "${CONFIG_DIR}/ksplashrc" --group KSplash --key Theme org.kde.breeze.desktop || true
-      command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --file "${CONFIG_DIR}/kwinrc" --group org.kde.kdecoration2 --key library org.kde.breeze || true
-      command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --file "${CONFIG_DIR}/kwinrc" --group org.kde.kdecoration2 --key theme Breeze || true
-      command -v plasma-apply-lookandfeel >/dev/null 2>&1 && plasma-apply-lookandfeel -a org.kde.breeze.desktop --resetLayout >/dev/null 2>&1 || true
+    if [[ "$RESET_APPEARANCE" -eq 1 ]]; then
+      echo "No backup snapshot found; --reset-appearance requested, resetting appearance and layout to Breeze..."
+      if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "[dry-run] kwriteconfig6 reset ColorScheme/Theme/LookAndFeelPackage/KSplash/kwinrc decoration to Breeze"
+        echo "[dry-run] plasma-apply-lookandfeel -a org.kde.breeze.desktop --resetLayout"
+      elif [[ "$IS_SANDBOX_HOME" -eq 0 ]]; then
+        command -v plasma-apply-colorscheme >/dev/null 2>&1 && plasma-apply-colorscheme BreezeLight >/dev/null 2>&1 || true
+        command -v plasma-apply-desktoptheme >/dev/null 2>&1 && plasma-apply-desktoptheme default >/dev/null 2>&1 || true
+        command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --file "${CONFIG_DIR}/kdeglobals" --group KDE --key LookAndFeelPackage org.kde.breeze.desktop || true
+        command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --file "${CONFIG_DIR}/ksplashrc" --group KSplash --key Theme org.kde.breeze.desktop || true
+        command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --file "${CONFIG_DIR}/kwinrc" --group org.kde.kdecoration2 --key library org.kde.breeze || true
+        command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --file "${CONFIG_DIR}/kwinrc" --group org.kde.kdecoration2 --key theme Breeze || true
+        command -v plasma-apply-lookandfeel >/dev/null 2>&1 && plasma-apply-lookandfeel -a org.kde.breeze.desktop --resetLayout >/dev/null 2>&1 || true
+      fi
+    else
+      echo "INFO: No backup snapshot found; leaving active appearance and panel layout unchanged to avoid destructive resets."
+      echo "INFO: Re-run with ./uninstall.sh --reset-appearance if you want to reset ColorScheme, Plasma Theme, LookAndFeel, KSplash, window decoration, and panel layout to Breeze."
     fi
   fi
 fi
 
 konsolerc="${CONFIG_DIR}/konsolerc"
-baseline_konsolerc="${BASELINE_DIR}/konsolerc"
+baseline_konsolerc="${restore_dir:-$BASELINE_DIR}/konsolerc"
+if [[ -f "${BASELINE_DIR}/konsolerc" ]]; then
+  baseline_konsolerc="${BASELINE_DIR}/konsolerc"
+fi
 cur_konsole_profile="$(ini_read "$konsolerc" "Desktop Entry" "DefaultProfile")"
+IS_SLAB_KONSOLE=0
 if [[ "$cur_konsole_profile" == "${PROFILE_NAME}" || "$cur_konsole_profile" == "${DARK_PROFILE_NAME}" || "$cur_konsole_profile" == "${SCHEME}.profile" || "$cur_konsole_profile" == "${DARK_SCHEME}.profile" ]]; then
+  IS_SLAB_KONSOLE=1
   restore_key "$konsolerc" "$baseline_konsolerc" "Desktop Entry" "DefaultProfile" "${PROFILE_NAME}"
   restore_key "$konsolerc" "$baseline_konsolerc" "Desktop Entry" "DefaultProfile" "${DARK_PROFILE_NAME}"
   restore_key "$konsolerc" "$baseline_konsolerc" "Desktop Entry" "DefaultProfile" "${SCHEME}.profile"
   restore_key "$konsolerc" "$baseline_konsolerc" "Desktop Entry" "DefaultProfile" "${DARK_SCHEME}.profile"
 fi
-restore_key "$konsolerc" "$baseline_konsolerc" "TabBar" "TabBarPosition" "Top"
-restore_key "$konsolerc" "$baseline_konsolerc" "TabBar" "TabBarVisibility" "ShowTabBarWhenNeeded"
-restore_key "$konsolerc" "$baseline_konsolerc" "TabBar" "ExpandTabWidth" "false"
-restore_key "$konsolerc" "$baseline_konsolerc" "TabBar" "CloseTabButton" "OnEachTab"
+if [[ "$IS_SLAB_KONSOLE" -eq 1 || ( -n "$restore_dir" && -f "$baseline_konsolerc" ) ]]; then
+  restore_key "$konsolerc" "$baseline_konsolerc" "TabBar" "TabBarPosition" "Top"
+  restore_key "$konsolerc" "$baseline_konsolerc" "TabBar" "TabBarVisibility" "ShowTabBarWhenNeeded"
+  restore_key "$konsolerc" "$baseline_konsolerc" "TabBar" "ExpandTabWidth" "false"
+  restore_key "$konsolerc" "$baseline_konsolerc" "TabBar" "CloseTabButton" "OnEachTab"
+fi
 restore_key "$konsolerc" "$baseline_konsolerc" "UiSettings" "ColorScheme" "$SCHEME"
 restore_key "$konsolerc" "$baseline_konsolerc" "UiSettings" "ColorScheme" "$DARK_SCHEME"
 
 plasmanotifyrc="${CONFIG_DIR}/plasmanotifyrc"
-restore_key "$plasmanotifyrc" "${restore_dir}/plasmanotifyrc" "Notifications" "PopupPosition" "TopRight"
-restore_key "$plasmanotifyrc" "${restore_dir}/plasmanotifyrc" "Notifications" "ShowPopupTimeout" "false"
-restore_key "$plasmanotifyrc" "${restore_dir}/plasmanotifyrc" "Notifications" "PopupTimeout" "5000"
-restore_key "$plasmanotifyrc" "${restore_dir}/plasmanotifyrc" "Notifications" "LowPriorityPopups" "false"
+baseline_plasmanotifyrc="${restore_dir:-$BASELINE_DIR}/plasmanotifyrc"
+if [[ -n "$restore_dir" && -f "$baseline_plasmanotifyrc" ]]; then
+  restore_key "$plasmanotifyrc" "$baseline_plasmanotifyrc" "Notifications" "PopupPosition" "TopRight"
+  restore_key "$plasmanotifyrc" "$baseline_plasmanotifyrc" "Notifications" "ShowPopupTimeout" "false"
+  restore_key "$plasmanotifyrc" "$baseline_plasmanotifyrc" "Notifications" "PopupTimeout" "5000"
+  restore_key "$plasmanotifyrc" "$baseline_plasmanotifyrc" "Notifications" "LowPriorityPopups" "false"
+elif [[ "$WAS_SLAB_ACTIVE" -eq 1 ]] \
+  && [[ "$(ini_read "$plasmanotifyrc" "Notifications" "PopupPosition")" == "TopRight" ]] \
+  && [[ "$(ini_read "$plasmanotifyrc" "Notifications" "ShowPopupTimeout")" == "false" ]] \
+  && [[ "$(ini_read "$plasmanotifyrc" "Notifications" "PopupTimeout")" == "5000" ]] \
+  && [[ "$(ini_read "$plasmanotifyrc" "Notifications" "LowPriorityPopups")" == "false" ]]; then
+  restore_key "$plasmanotifyrc" "$baseline_plasmanotifyrc" "Notifications" "PopupPosition" "TopRight"
+  restore_key "$plasmanotifyrc" "$baseline_plasmanotifyrc" "Notifications" "ShowPopupTimeout" "false"
+  restore_key "$plasmanotifyrc" "$baseline_plasmanotifyrc" "Notifications" "PopupTimeout" "5000"
+  restore_key "$plasmanotifyrc" "$baseline_plasmanotifyrc" "Notifications" "LowPriorityPopups" "false"
+fi
 
 kdeglobals="${CONFIG_DIR}/kdeglobals"
 baseline_kdeglobals="${restore_dir:-$BASELINE_DIR}/kdeglobals"
@@ -667,10 +767,14 @@ fi
 restore_key "${CONFIG_DIR}/plasmarc" "${restore_dir:-$BASELINE_DIR}/plasmarc" "Theme" "name" "$SLUG"
 restore_key "${CONFIG_DIR}/plasmarc" "${restore_dir:-$BASELINE_DIR}/plasmarc" "Theme" "name" "$DARK_SLUG"
 restore_key "${CONFIG_DIR}/kwinrc" "${restore_dir:-$BASELINE_DIR}/kwinrc" "TabBox" "LayoutName" "$SLUG"
-restore_key "${CONFIG_DIR}/kwinrc" "${restore_dir:-$BASELINE_DIR}/kwinrc" "org.kde.kdecoration2" "theme" "__aurorae__svg__${SLUG}"
-restore_key "${CONFIG_DIR}/kwinrc" "${restore_dir:-$BASELINE_DIR}/kwinrc" "org.kde.kdecoration2" "theme" "__aurorae__svg__${DARK_SLUG}"
-restore_key "${CONFIG_DIR}/kwinrc" "${restore_dir:-$BASELINE_DIR}/kwinrc" "org.kde.kdecoration2" "library" "org.kde.kwin.aurorae.v2"
-restore_key "${CONFIG_DIR}/kwinrc" "${restore_dir:-$BASELINE_DIR}/kwinrc" "org.kde.kdecoration2" "library" "org.kde.kwin.aurorae"
+restore_key "${CONFIG_DIR}/kwinrc" "${restore_dir:-$BASELINE_DIR}/kwinrc" "TabBox" "LayoutName" "$DARK_SLUG"
+cur_deco_theme="$(ini_read "${CONFIG_DIR}/kwinrc" "org.kde.kdecoration2" "theme")"
+if [[ "$cur_deco_theme" == "__aurorae__svg__${SLUG}" || "$cur_deco_theme" == "__aurorae__svg__${DARK_SLUG}" ]]; then
+  restore_key "${CONFIG_DIR}/kwinrc" "${restore_dir:-$BASELINE_DIR}/kwinrc" "org.kde.kdecoration2" "theme" "__aurorae__svg__${SLUG}"
+  restore_key "${CONFIG_DIR}/kwinrc" "${restore_dir:-$BASELINE_DIR}/kwinrc" "org.kde.kdecoration2" "theme" "__aurorae__svg__${DARK_SLUG}"
+  restore_key "${CONFIG_DIR}/kwinrc" "${restore_dir:-$BASELINE_DIR}/kwinrc" "org.kde.kdecoration2" "library" "org.kde.kwin.aurorae.v2"
+  restore_key "${CONFIG_DIR}/kwinrc" "${restore_dir:-$BASELINE_DIR}/kwinrc" "org.kde.kdecoration2" "library" "org.kde.kwin.aurorae"
+fi
 restore_key "${CONFIG_DIR}/ksplashrc" "${restore_dir:-$BASELINE_DIR}/ksplashrc" "KSplash" "Theme" "$LNF_ID"
 restore_key "${CONFIG_DIR}/ksplashrc" "${restore_dir:-$BASELINE_DIR}/ksplashrc" "KSplash" "Theme" "$DARK_LNF_ID"
 restore_key "${CONFIG_DIR}/ksplashrc" "${restore_dir:-$BASELINE_DIR}/ksplashrc" "KSplash" "Engine" "KSplashQML"
@@ -769,23 +873,42 @@ if [[ "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 ]]; then
 fi
 
 if [[ "$REMOVE_SDDM" -eq 1 ]]; then
-  if [[ "$DRY_RUN" -eq 1 ]]; then
+  SDDM_TARGET_RO="$(python3 -c 'import os; p="/usr/share/sddm/themes" if os.path.exists("/usr/share/sddm/themes") else "/usr"; print(1 if (os.statvfs(p).f_flag & os.ST_RDONLY) else 0)' 2>/dev/null || echo 0)"
+  if [[ "$SDDM_TARGET_RO" -eq 1 ]]; then
+    echo "WARNING: /usr is mounted read-only (immutable distro such as Kinoite/Bazzite/SteamOS); skipping SDDM theme removal." >&2
+  elif [[ "$DRY_RUN" -eq 1 ]]; then
     echo "[dry-run] sudo rm -rf /usr/share/sddm/themes/${SLUG} /usr/share/sddm/themes/${DARK_SLUG} /etc/sddm.conf.d/zz-slab.conf /etc/sddm.conf.d/10-slab.conf /etc/sddm.conf.d/slab-light.conf"
-    echo "[dry-run] restore or clear [Theme] Current= in /etc/sddm.conf.d/kde_settings.conf if set to ${SLUG} or ${DARK_SLUG}"
-    echo "[dry-run] restore newest /etc/sddm.conf.d/{zz-slab,10-slab,slab-light,kde_settings}.conf.bak.* if present (or leave clean)"
+    echo "[dry-run] if /etc/sddm.conf.d/kde_settings.conf has [Theme] Current=${SLUG} or ${DARK_SLUG}: restore previous non-Slab Current= from newest kde_settings.conf.bak.* or remove Current="
+    echo "[dry-run] preserve any existing /etc/sddm.conf.d/{zz-slab,10-slab,slab-light,kde_settings}.conf.bak.* backups and report newest path"
   else
     sudo rm -rf "/usr/share/sddm/themes/${SLUG}" "/usr/share/sddm/themes/${DARK_SLUG}" "/etc/sddm.conf.d/zz-slab.conf" "/etc/sddm.conf.d/10-slab.conf" "/etc/sddm.conf.d/slab-light.conf"
     if sudo test -f /etc/sddm.conf.d/kde_settings.conf; then
       SDDM_KDE_CUR="$(mktemp)"
       SDDM_KDE_OUT="$(mktemp)"
       SDDM_KDE_BAK_DIR="$(mktemp -d)"
+      CLEANUP_TMP+=("$SDDM_KDE_CUR" "$SDDM_KDE_OUT" "$SDDM_KDE_BAK_DIR")
       sudo cat /etc/sddm.conf.d/kde_settings.conf > "$SDDM_KDE_CUR"
       BAK_IDX=0
       while IFS= read -r _bak_file; do
         [[ -n "$_bak_file" ]] || continue
         sudo cat "$_bak_file" > "${SDDM_KDE_BAK_DIR}/${BAK_IDX}.conf"
         BAK_IDX=$((BAK_IDX + 1))
-      done < <(sudo find /etc/sddm.conf.d -maxdepth 1 -type f -name 'kde_settings.conf.bak.*' -printf '%T@ %p\n' 2>/dev/null | sort -nr | cut -d' ' -f2-)
+      done < <(sudo python3 - <<'PY' 2>/dev/null || true
+from pathlib import Path
+d = Path("/etc/sddm.conf.d")
+if d.is_dir():
+    files = []
+    for p in d.iterdir():
+        try:
+            if p.is_file() and p.name.startswith("kde_settings.conf.bak."):
+                files.append((p.stat().st_mtime, str(p)))
+        except OSError:
+            pass
+    files.sort(key=lambda item: item[0], reverse=True)
+    for _, path in files:
+        print(path)
+PY
+)
       SDDM_KDE_CHANGED="$(python3 - "$SDDM_KDE_CUR" "$SDDM_KDE_OUT" "$SDDM_KDE_BAK_DIR" "$SLUG" "$DARK_SLUG" <<'PY'
 import re
 import sys
@@ -846,7 +969,23 @@ PY
       fi
       rm -rf "$SDDM_KDE_CUR" "$SDDM_KDE_OUT" "$SDDM_KDE_BAK_DIR"
     fi
-    NEWEST_SDDM_BAK="$(sudo find /etc/sddm.conf.d -maxdepth 1 -type f \( -name 'zz-slab.conf.bak.*' -o -name '10-slab.conf.bak.*' -o -name 'slab-light.conf.bak.*' -o -name 'kde_settings.conf.bak.*' \) -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2- || true)"
+    NEWEST_SDDM_BAK="$(sudo python3 - <<'PY' 2>/dev/null || true
+from pathlib import Path
+d = Path("/etc/sddm.conf.d")
+prefixes = ("zz-slab.conf.bak.", "10-slab.conf.bak.", "slab-light.conf.bak.", "kde_settings.conf.bak.")
+if d.is_dir():
+    files = []
+    for p in d.iterdir():
+        try:
+            if p.is_file() and p.name.startswith(prefixes):
+                files.append((p.stat().st_mtime, str(p)))
+        except OSError:
+            pass
+    if files:
+        files.sort(key=lambda item: item[0], reverse=True)
+        print(files[0][1])
+PY
+)"
     if [[ -n "$NEWEST_SDDM_BAK" ]]; then
       echo "Note: previous SDDM backup preserved at ${NEWEST_SDDM_BAK}"
     fi
@@ -865,7 +1004,11 @@ if [[ "$DRY_RUN" -eq 0 && "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 ]];
 fi
 
 if [[ "$DRY_RUN" -eq 0 && "$CUSTOM_PREFIX" -eq 0 && "$IS_SANDBOX_HOME" -eq 0 ]] && command -v systemctl >/dev/null 2>&1; then
-  for _slu in $(systemctl --user list-units 'app-plasmashell@*.service' --no-legend --plain 2>/dev/null | awk '{print $1}'); do systemctl --user restart "$_slu" >/dev/null 2>&1 || true; done
+  _slu_list="$(systemctl --user list-units 'app-plasmashell@*.service' --no-legend --plain 2>/dev/null | awk '{print $1}' || true)"
+  while IFS= read -r _slu; do
+    [[ -n "$_slu" ]] || continue
+    systemctl --user restart "$_slu" >/dev/null 2>&1 || true
+  done <<< "$_slu_list"
   systemctl --user restart plasma-plasmashell.service >/dev/null 2>&1 || true
 fi
 

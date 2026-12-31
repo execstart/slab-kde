@@ -6,8 +6,8 @@
 
 **Neo-Brutalist KDE Plasma 6 suite in Warm Risograph Light and Warm Obsidian Dark.**
 
-[![Verify: 1005 checks](docs/badges/verify.svg)](https://github.com/rohangadakh/slab-kde/actions/workflows/verify.yml)
-[![Release v1.2.5](docs/badges/release.svg)](https://github.com/rohangadakh/slab-kde/releases)
+[![GitHub stars](https://raw.githubusercontent.com/rohangadakh/slab-kde/badges/stars.svg)](https://github.com/rohangadakh/slab-kde/stargazers)
+[![Release v1.2.6](docs/badges/release.svg)](https://github.com/rohangadakh/slab-kde/releases)
 [![KDE Plasma 6.2+ Wayland](docs/badges/plasma.svg)](#compatibility-matrix)
 <br />
 [![Themes: Light + Dark](docs/badges/themes.svg)](#full-light-and-dark-gallery)
@@ -51,6 +51,7 @@ cd slab-kde
 | **Notification**<br>![Slab Dark notification](previews/showcase/gallery/dark-theme/notification-dark.webp) | **Notification**<br>![Slab Light notification](previews/showcase/gallery/light-theme/notification-light.webp) |
 | **Media Player**<br>![Slab Dark media player](previews/showcase/gallery/dark-theme/media-player-dark.webp) | **Media Player**<br>![Slab Light media player](previews/showcase/gallery/light-theme/media-player-light.webp) |
 | **Weather**<br>![Slab Dark weather](previews/showcase/gallery/dark-theme/weather-dark.webp) | **Weather**<br>![Slab Light weather](previews/showcase/gallery/light-theme/weather-light.webp) |
+| **Calendar**<br>![Slab Dark calendar](previews/showcase/gallery/dark-theme/calendar-dark.webp) | **Calendar**<br>![Slab Light calendar](previews/showcase/gallery/light-theme/calendar-light.webp) |
 | **Stopwatch**<br>![Slab Dark stopwatch](previews/showcase/gallery/dark-theme/stopwatch-dark.webp) | **Stopwatch**<br>![Slab Light stopwatch](previews/showcase/gallery/light-theme/stopwatch-light.webp) |
 | **Konsole**<br>![Slab Dark Konsole](previews/showcase/gallery/dark-theme/konsole-dark.webp) | **Konsole**<br>![Slab Light Konsole](previews/showcase/gallery/light-theme/konsole-light.webp) |
 | **Dolphin**<br>![Slab Dark Dolphin](previews/showcase/gallery/dark-theme/dolphin-dark.webp) | **Dolphin**<br>![Slab Light Dolphin](previews/showcase/gallery/light-theme/dolphin-light.webp) |
@@ -72,7 +73,7 @@ cd slab-kde
 
 - Bare `./install.sh` installs both Light and Dark packages, copies bundled `Plus Jakarta Sans` and `JetBrains Mono` fonts, lets you pick Light or Dark interactively (defaults to Light non-interactively), applies Breeze cursors (`Breeze_Light` / `breeze_cursors`), configures the Slab top bar and floating dock, and auto-detects Kvantum when `kvantummanager` is present.
 - Saves an immutable pre-Slab baseline backup under `${XDG_STATE_HOME:-$HOME/.local/state}/slab-light/backups/baseline/` before modifying your session.
-- Alternatively, extract `slab-light-v1.2.5-complete.tar.gz` and run `./install.sh` from inside it (reopen apps or log out and back in if updated fonts do not appear immediately).
+- Alternatively, extract `slab-light-v1.2.6-complete.tar.gz` and run `./install.sh` from inside it (reopen apps or log out and back in if updated fonts do not appear immediately).
 
 ### Flags
 
@@ -89,7 +90,7 @@ cd slab-kde
 <tr><td width="28%"><code>--no-apply</code></td><td width="72%">Copy theme files only without changing the active session.</td></tr>
 <tr><td width="28%"><code>--with-gtk-css</code></td><td width="72%">Opt-in GTK3/GTK4 Neo-Brutalist override (backs up existing <code>gtk.css</code>).</td></tr>
 <tr><td width="28%"><code>--with-extras</code></td><td width="72%">Also install Kate, Kitty, and Alacritty color themes.</td></tr>
-<tr><td width="28%"><code>--with-sddm</code></td><td width="72%">Opt-in SDDM login theme install and <code>/etc/sddm.conf.d/10-slab.conf</code> (prompts for <code>sudo</code>).</td></tr>
+<tr><td width="28%"><code>--with-sddm</code></td><td width="72%">Opt-in SDDM login theme install; updates <code>/etc/sddm.conf.d/kde_settings.conf</code> (or writes <code>zz-slab.conf</code> fallback) with backup (prompts for <code>sudo</code>).</td></tr>
 <tr><td width="28%"><code>--no-sddm-theme</code></td><td width="72%">Default: skip system-wide SDDM installation (zero <code>sudo</code>).</td></tr>
 <tr><td width="28%"><code>--no-extras</code></td><td width="72%">Skip Konsole profile and Fastfetch config.</td></tr>
 <tr><td width="28%"><code>--no-fonts</code></td><td width="72%">Skip font availability checks (<code>Plus Jakarta Sans</code>, <code>JetBrains Mono</code>).</td></tr>
@@ -101,7 +102,15 @@ cd slab-kde
 <a id="sddm-note"></a>
 ### Note about `--with-sddm`
 
-Optional and skipped by default (zero `sudo`). On `plasmalogin` hosts like Fedora 45, `install.sh` auto-skips SDDM. On SDDM hosts like Debian 13, `--with-sddm` installs both Light and Dark login themes and writes `/etc/sddm.conf.d/10-slab.conf` (delete `/etc/sddm.conf.d/slab-light.conf` if upgrading manually; set `AutoFocusPassword=false` in `theme.conf` on touchscreens).
+Optional and skipped by default (zero `sudo`). On `plasmalogin` hosts like Fedora 45, `install.sh` auto-skips SDDM. On SDDM hosts like Debian 13, `--with-sddm` installs both Light and Dark login themes, backs up and removes legacy `10-slab.conf` and `slab-light.conf` configs if present, and updates `[Theme] Current=` in `/etc/sddm.conf.d/kde_settings.conf` (with timestamped backup) or writes `/etc/sddm.conf.d/zz-slab.conf` if `kde_settings.conf` does not exist. `AutoFocusPassword=false` is already enabled by default in `theme.conf` for touchscreen safety.
+
+### Network & Privacy
+
+The Weather view inside Slab Strip is the only component that makes outbound network requests:
+
+- When no manual city is set, it queries `get.geojs.io` (with fallback `ipwho.is`) to detect your approximate city from your IP address.
+- It queries `api.open-meteo.com` for current conditions and forecasts.
+- Setting a manual city (in the Weather editor or widget settings) disables IP geolocation completely.
 
 ### Uninstall
 
@@ -109,7 +118,17 @@ Optional and skipped by default (zero `sudo`). On `plasmalogin` hosts like Fedor
 ./uninstall.sh
 ```
 
-Removes Slab files, restores your pre-Slab baseline backup (or resets cleanly to Breeze if none exists), and restarts Plasma Shell without rebooting. Back up `~/.local/share/slab-light/{tasks,events}.json` first if you want to keep Slab Planner data.
+Removes Slab files, restores your pre-Slab baseline backup when present (without resetting your active appearance or panel layout if no backup exists unless you pass `--reset-appearance`), and restarts Plasma Shell without rebooting. If you installed with `--with-sddm`, pass `--remove-sddm` to remove the system-wide SDDM theme and config. Back up `~/.local/share/slab-light/{tasks,events}.json` first if you want to keep Slab Planner data.
+
+| Flag | Description |
+| :--- | :--- |
+| `--remove-sddm` | Remove system-wide SDDM theme and restore previous `kde_settings.conf` `Current=` value (prompts for `sudo`). |
+| `--restore-latest` | Restore the newest backup snapshot instead of baseline. |
+| `--restore-baseline` | Restore the immutable pre-Slab baseline snapshot (default). |
+| `--list-backups` | List available backup snapshots and exit. |
+| `--reset-appearance` | Force reset of ColorScheme, Plasma Theme, LookAndFeel, KSplash, window decoration, and panel layout to Breeze. |
+| `--dry-run` | Preview removals and restores without modifying disk. |
+| `--prefix <dir>` | Uninstall from a custom XDG data directory (cannot be combined with `--remove-sddm`). |
 
 <br />
 
@@ -119,7 +138,7 @@ Removes Slab files, restores your pre-Slab baseline backup (or resets cleanly to
 <details>
 <summary><strong>KDE Store Standalone Packages</strong></summary>
 
-Standalone `cat121` Global Theme archives ship only `org.kde.slab-light` ([Light on KDE Store](https://www.opendesktop.org/p/2384881)) or `org.kde.slab-dark` ([Dark on KDE Store](https://www.opendesktop.org/p/2384864/)) and do **not** force a widget style, keeping them safe without Kvantum.
+Standalone `cat121` Global Theme archives ship only `org.kde.slab-light` ([Light on KDE Store](https://www.opendesktop.org/p/2384881)) or `org.kde.slab-dark` ([Dark on KDE Store](https://www.opendesktop.org/p/2384864/)) and do **not** force a widget style, keeping them safe without Kvantum. Note that the standalone `org.kde.slab-dark` Global Theme requires installing the companion Dark packages below (or running `./install.sh --dark`). Standalone `cat121` tarballs target Plasma `6.4+` (`aurorae.v2`); running `./install.sh` supports Plasma `6.2+` (including Debian 13 Plasma `6.3`) and auto-detects classic `aurorae`.
 
 | Category | Light Archive | Dark Archive |
 | :--- | :--- | :--- |
@@ -172,10 +191,10 @@ Open `chrome://extensions` → enable **Developer mode** → click **Load unpack
 
 <div align="center">
 
-<a href="LICENSE"><img src="docs/badges/footer-code.svg" alt="Code: GPL-3.0-or-later" /></a>
+<a href="LICENSE"><img src="docs/badges/footer-code.svg" alt="Code: GPL-3.0" /></a>
 <a href="LICENSES/CC-BY-SA-4.0.txt"><img src="docs/badges/footer-wallpapers.svg" alt="Wallpapers: CC-BY-SA-4.0" /></a>
 <a href="LICENSES/"><img src="docs/badges/footer-assets.svg" alt="Icons &amp; Fonts: MIT / OFL-1.1" /></a>
 
-<sub>Fedora and the Infinity design logo are trademarks of Red Hat, Inc., included solely as an optional system distributor icon and automatically selected only on Fedora systems.</sub>
+<sub>Fedora and the Infinity design logo are trademarks of Red Hat, Inc., included solely as an optional system distributor icon and automatically selected only on Fedora systems. See <a href="TRADEMARKS.md">TRADEMARKS.md</a> for full trademark acknowledgements.</sub>
 
 </div>

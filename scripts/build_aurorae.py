@@ -403,7 +403,7 @@ def build_button_svg(tokens: dict[str, Any], name: str, glyph_fn, kind: str) -> 
             glyph_main = dark_ink
         else:
             hover_fill = dk["border_subtle"]
-            hover_glyph = dk["titlebar_active_fg"]
+            hover_glyph = dk["ink_primary"]
             press_fill = dk["surface_card"]
             press_glyph = dk["ink_primary"]
             active_fill = dk["surface_muted"]
