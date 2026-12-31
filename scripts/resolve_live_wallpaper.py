@@ -130,7 +130,8 @@ def _read_appletsrc() -> configparser.ConfigParser | None:
     cp = configparser.ConfigParser(interpolation=None, strict=False)
     cp.optionxform = str
     try:
-        cp.read(cfg_path, encoding="utf-8")
+        raw = cfg_path.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
+        cp.read_string("[__slab_root__]\n" + raw)
     except Exception:
         return None
     return cp

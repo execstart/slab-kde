@@ -186,7 +186,8 @@ group, key = sys.argv[2], sys.argv[3]
 cfg = configparser.RawConfigParser(strict=False, interpolation=None)
 cfg.optionxform = str
 try:
-    cfg.read(p, encoding="utf-8")
+    raw = p.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
+    cfg.read_string("[__slab_root__]\n" + raw)
 except Exception:
     sys.exit(0)
 if cfg.has_option(group, key):

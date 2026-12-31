@@ -954,7 +954,8 @@ if cfg_path.is_file():
     cfg = configparser.RawConfigParser(strict=False, interpolation=None)
     cfg.optionxform = str
     try:
-        cfg.read(cfg_path, encoding="utf-8")
+        raw = cfg_path.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
+        cfg.read_string("[__slab_root__]\n" + raw)
     except (configparser.Error, OSError) as exc:
         print(f"WARNING: Could not parse {cfg_path}: {exc}", file=sys.stderr)
         sys.exit(0)

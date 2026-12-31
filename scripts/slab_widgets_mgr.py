@@ -53,7 +53,8 @@ def parse_active(path: Path) -> list[str]:
     parser = configparser.RawConfigParser(strict=False, interpolation=None)
     parser.optionxform = str
     try:
-        parser.read(path, encoding="utf-8")
+        raw = path.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
+        parser.read_string("[__slab_root__]\n" + raw)
     except Exception:
         return active
     desktop_ids: set[str] = set()

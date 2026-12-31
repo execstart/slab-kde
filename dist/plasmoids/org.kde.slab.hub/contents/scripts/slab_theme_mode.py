@@ -217,16 +217,22 @@ def _qdbus_bin() -> str | None:
     return shutil.which("qdbus6") or shutil.which("qdbus-qt6") or shutil.which("qdbus")
 
 
+def _parse_kde_ini(path: Path) -> configparser.ConfigParser:
+    raw = path.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    parser.read_string("[__slab_root__]\n" + raw)
+    return parser
+
+
 def _active_wallpaper_refs() -> list[str]:
     raw_home = os.environ.get("XDG_CONFIG_HOME", "").strip()
     cfg_path = (Path(raw_home) if raw_home else Path.home() / ".config") / "plasma-org.kde.plasma.desktop-appletsrc"
     refs: list[str] = []
     if not cfg_path.is_file():
         return refs
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
-    parser.optionxform = str
     try:
-        parser.read(cfg_path, encoding="utf-8")
+        parser = _parse_kde_ini(cfg_path)
     except Exception:
         return refs
     pattern = re.compile(r"^\[Containments\]\[\d+\]\[Wallpaper\]\[org\.kde\.image\]\[General\]$")
@@ -401,15 +407,19 @@ def _konsole_profile(target: str, dry_run: bool, switched: list[str]) -> None:
         return
     try:
         binary = shutil.which("kwriteconfig6") or shutil.which("kwriteconfig5")
-        parser = configparser.ConfigParser(interpolation=None, strict=False)
-        parser.optionxform = str
-        parser.read(cfg_path, encoding="utf-8")
-        if parser.has_section("UiSettings"):
-            cur_ui_cs = parser.get("UiSettings", "ColorScheme", fallback="").strip()
-            if cur_ui_cs in ("SlabLight", "SlabDark") and binary is not None:
-                _run([binary, "--file", "konsolerc", "--group", "UiSettings", "--key", "ColorScheme", "--delete"], dry_run, switched, "konsole-ui-colorscheme")
-        text = cfg_path.read_text(encoding="utf-8", errors="ignore")
-        if not any(name in text for name in ("Slab Dark.profile", "Slab Light.profile", "SlabDark.profile", "SlabLight.profile")):
+        parser = _parse_kde_ini(cfg_path)
+        try:
+            if parser.has_section("UiSettings"):
+                cur_ui_cs = parser.get("UiSettings", "ColorScheme", fallback="").strip()
+                if cur_ui_cs in ("SlabLight", "SlabDark") and binary is not None:
+                    _run([binary, "--file", "konsolerc", "--group", "UiSettings", "--key", "ColorScheme", "--delete"], dry_run, switched, "konsole-ui-colorscheme")
+        except Exception:
+            pass
+        if parser.has_section("Desktop Entry][$i]") or parser.has_option("Desktop Entry", "DefaultProfile[$i]"):
+            switched.append("konsole:skipped")
+            return
+        cur_profile = parser.get("Desktop Entry", "DefaultProfile", fallback="").strip() if parser.has_section("Desktop Entry") else ""
+        if cur_profile not in ("Slab Dark.profile", "Slab Light.profile", "SlabDark.profile", "SlabLight.profile"):
             switched.append("konsole:skipped")
             return
         if binary is None:

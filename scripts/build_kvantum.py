@@ -180,6 +180,8 @@ def build_kvconfig(tokens: dict[str, Any]) -> str:
     kv = tokens["kvantum"]
     b_sm = kv["border_sm"]
     sh_m = kv["shadow_menu"]
+    is_dark = m["slug"].endswith("dark")
+    tooltip_bg = c["surface_topbar"] if is_dark else c["canvas"]
 
     lines = [
         "[%General]",
@@ -258,7 +260,8 @@ def build_kvconfig(tokens: dict[str, Any]) -> str:
         f"window.text.color={c['ink']}",
         f"button.text.color={c['ink']}",
         f"disabled.text.color={c['ink_disabled']}",
-        f"tooltip.text.color={'#1C1B19' if m['slug'].endswith('dark') else c['ink']}",
+        f"tooltip.base.color={tooltip_bg}",
+        f"tooltip.text.color={c['ink']}",
         f"highlight.text.color={c['ink']}",
         f"link.color={c['accent_link_text']}",
         f"link.visited.color={c['accent_visited']}",
@@ -450,8 +453,8 @@ def build_kvconfig(tokens: dict[str, Any]) -> str:
         "frame.right=12",
         f"text.normal.color={c['ink'] if m['slug'].endswith('dark') else c['ink_inactive']}",
         f"text.focus.color={c['ink']}",
-        f"text.press.color={'#1C1B19' if m['slug'].endswith('dark') else c['ink']}",
-        f"text.toggle.color={'#1C1B19' if m['slug'].endswith('dark') else c['ink']}",
+        f"text.press.color={c['ink']}",
+        f"text.toggle.color={c['ink']}",
         "text.bold=true",
         "text.shadow=0",
         "min_width=+0.3font",
@@ -633,6 +636,7 @@ def build_kvconfig(tokens: dict[str, Any]) -> str:
         f"text.normal.color={c['ink']}",
         f"text.focus.color={c['ink']}",
         f"text.press.color={'#1C1B19' if m['slug'].endswith('dark') else c['ink']}",
+        f"text.toggle.color={c['ink']}",
         f"text.normal.inactive.color={c['ink_disabled']}",
         "text.margin.top=1",
         "text.margin.bottom=1",
@@ -672,6 +676,7 @@ def build_kvconfig(tokens: dict[str, Any]) -> str:
         "text.margin.right=6",
         f"text.normal.color={c['ink']}",
         f"text.focus.color={c['ink']}",
+        f"text.toggle.color={c['ink']}",
         "frame.expansion=0",
         "min_height=0",
         "min_width=0",
@@ -736,6 +741,7 @@ def build_kvconfig(tokens: dict[str, Any]) -> str:
         "",
         "[ToolTip]",
         "inherits=GenericFrame",
+        "frame=true",
         "frame.top=10",
         "frame.bottom=10",
         "frame.left=10",
@@ -745,7 +751,7 @@ def build_kvconfig(tokens: dict[str, Any]) -> str:
         "text.margin=4",
         "interior.element=tooltip",
         "frame.element=tooltip",
-        f"text.normal.color={'#1C1B19' if m['slug'].endswith('dark') else c['ink']}",
+        f"text.normal.color={c['ink']}",
         "frame.expansion=0",
         "",
         "[StatusBar]",
@@ -956,12 +962,15 @@ def build_kvantum_svg(tokens: dict[str, Any]) -> bytes:
     _emit_kv_rounded(doc, "dock-normal", 240, 125, spec_line, fill=c["canvas"], border_col=c["canvas"], borders=(0, 0, 0, 0), radius=0)
     _emit_kv_rounded(doc, "dock-focused", 290, 125, spec_line, fill=c["canvas"], border_col=c["canvas"], borders=(0, 0, 0, 0), radius=0)
 
+    is_dark_kv = tokens.get("dark") if tokens["meta"]["slug"].endswith("dark") else None
+    tab_act_fill = c["selection_bg"] if is_dark_kv else c["accent_secondary"]
+    tab_act_border = c["selection_border"] if is_dark_kv else ink
     _emit_kv_rounded(doc, "tab-normal", 10, 180, spec_tab, fill=c["canvas_alt"], border_col="#C9C0B3", borders=(b_sm, b_sm, b_sm, b_sm), radius=r_kv, inset=(4, 4), round_bottom=True)
     _emit_kv_rounded(doc, "tab-focused", 65, 180, spec_tab, fill=c["surface_hover"], border_col=ink, borders=(b_sm, b_sm, b_sm, b_sm), radius=r_kv, inset=(4, 4), round_bottom=True)
-    _emit_kv_rounded(doc, "tab-toggled", 120, 180, spec_tab, fill=c["accent_secondary"], border_col=ink, borders=(b_sm, b_sm, b_sm, b_sm), radius=r_kv, inset=(4, 4), round_bottom=True)
+    _emit_kv_rounded(doc, "tab-toggled", 120, 180, spec_tab, fill=tab_act_fill, border_col=tab_act_border, borders=(b_sm, b_sm, b_sm, b_sm), radius=r_kv, inset=(4, 4), round_bottom=True)
     _emit_kv_rounded(doc, "floating-tab-normal", 175, 180, spec_tab, fill=c["canvas_alt"], border_col="#C9C0B3", borders=(b_sm, b_sm, b_sm, b_sm), radius=r_kv, inset=(4, 4), round_bottom=True)
     _emit_kv_rounded(doc, "floating-tab-focused", 230, 180, spec_tab, fill=c["surface_hover"], border_col=ink, borders=(b_sm, b_sm, b_sm, b_sm), radius=r_kv, inset=(4, 4), round_bottom=True)
-    _emit_kv_rounded(doc, "floating-tab-toggled", 285, 180, spec_tab, fill=c["accent_secondary"], border_col=ink, borders=(b_sm, b_sm, b_sm, b_sm), radius=r_kv, inset=(4, 4), round_bottom=True)
+    _emit_kv_rounded(doc, "floating-tab-toggled", 285, 180, spec_tab, fill=tab_act_fill, border_col=tab_act_border, borders=(b_sm, b_sm, b_sm, b_sm), radius=r_kv, inset=(4, 4), round_bottom=True)
     _emit_kv_rounded(doc, "tabframe-normal", 340, 180, spec_r8, fill=c["surface"], border_col=ink, borders=(b_sm, b_sm, b_sm, b_sm), radius=r_card, transparent_center=True)
     _emit_kv_rounded(doc, "tabbarFrame-normal", 395, 180, spec_line, fill=c["surface"], border_col=ink, borders=(0, 0, 0, b_sm), radius=0)
 
@@ -971,7 +980,6 @@ def build_kvantum_svg(tokens: dict[str, Any]) -> bytes:
     doc.add_rect(175, 235, 1, 24, c["frame_subtle"], element_id="header-separator")
 
     _emit_kv_itemview(doc, "itemview-normal", 10, 290, spec_iv, fill=c["canvas"], border_col=c["canvas"], border_w=0, rx=6, ry=5, ins_x=0, ins_y=1, transparent=True)
-    is_dark_kv = tokens.get("dark") if tokens["meta"]["slug"].endswith("dark") else None
     iv_sel_fill = is_dark_kv["selection_bg"] if is_dark_kv else c["accent_selection_soft"]
     iv_sel_border = is_dark_kv["selection_border"] if is_dark_kv else ink
     _emit_kv_itemview(doc, "itemview-focused", 65, 290, spec_iv, fill=iv_sel_fill if is_dark_kv else c["surface_hover"], border_col=is_dark_kv["selection_border"] if is_dark_kv else c["ink_inactive"], border_w=b_sm, rx=6, ry=5, ins_x=0, ins_y=1)
@@ -984,8 +992,10 @@ def build_kvantum_svg(tokens: dict[str, Any]) -> bytes:
     _emit_kv_rounded(doc, "menuitem-normal", 360, 290, spec_mi, fill=c["canvas"], border_col=c["canvas"], borders=(0, 0, 0, 0), radius=4, transparent_center=True)
     _emit_kv_rounded(doc, "menuitem-focused", 415, 290, spec_mi, fill=c["surface_hover"], border_col=ink, borders=(b_sm, b_sm, b_sm, b_sm), radius=4)
     _emit_kv_rounded(doc, "menuitem-pressed", 470, 290, spec_mi, fill=c["accent_secondary"], border_col=ink, borders=(b_sm, b_sm, b_sm, b_sm), radius=4)
+    _emit_kv_rounded(doc, "menuitem-toggled", 525, 290, spec_mi, fill=c["surface_hover"], border_col=ink, borders=(b_sm, b_sm, b_sm, b_sm), radius=4)
     _emit_kv_rounded(doc, "menubar-normal", 565, 290, spec_line, fill=c["canvas"], border_col=c["canvas"], borders=(0, 0, 0, 0), radius=0, accent_bar=("bottom", 1, c["frame_subtle"]))
-    _emit_kv_rounded(doc, "tooltip-normal", 620, 290, spec_r6, fill=c["accent_secondary"], border_col=ink, borders=(b_md, b_md, b_md, b_md), radius=r_kv)
+    tooltip_bg = c["surface_topbar"] if is_dark_kv else c["canvas"]
+    _emit_kv_rounded(doc, "tooltip-normal", 620, 290, spec_r6, fill=tooltip_bg, border_col=ink, borders=(b_md, b_md, b_md, b_md), radius=r_kv)
     for m_idx, (mst, mcol) in enumerate((("normal", ink), ("focused", ink), ("pressed", ink), ("disabled", c["ink_disabled"]))):
         _draw_kv_arrow(doc, f"menuitem-left-{mst}", 680 + m_idx * 16, 290, "left", mcol, sw=2)
         _draw_kv_arrow(doc, f"menuitem-right-{mst}", 680 + m_idx * 16, 308, "right", mcol, sw=2)
@@ -1083,7 +1093,7 @@ def build_kvantum_svg(tokens: dict[str, Any]) -> bytes:
                 continue
             doc.add_rect(170 + m_idx * 50 + s_idx * 12, 715, 10, 10, mcol, rx=2, ry=2, element_id=f"mdi-{mname}-{st}")
     active_ink = "#1C1B19" if is_dark_kv else ink
-    for s_idx, (st, tcol) in enumerate((("normal", ink), ("focused", active_ink), ("pressed", active_ink), ("disabled", c["ink_disabled"]), ("toggled", active_ink))):
+    for s_idx, (st, tcol) in enumerate((("normal", ink), ("focused", active_ink), ("pressed", active_ink), ("disabled", c["ink_disabled"]), ("toggled", ink))):
         tx = 490 + s_idx * 18
         ty = 715
         tc_grp = doc.add_group(f"tab-close-{st}")

@@ -69,6 +69,7 @@ KVANTUM_REQUIRED_IDS = [
     "menuitem-normal",
     "menuitem-focused",
     "menuitem-pressed",
+    "menuitem-toggled",
     "menuitem-right-normal",
     "menuitem-right-focused",
     "tbutton-normal",
@@ -140,6 +141,7 @@ EXPECTED_PLASMA_SVGS = [
     "widgets/listitem.svg",
     "widgets/tabbar.svg",
     "widgets/viewitem.svg",
+    "widgets/menubaritem.svg",
     "widgets/frame.svg",
     "widgets/pager.svg",
     "widgets/busywidget.svg",
@@ -7837,16 +7839,19 @@ def verify_v114_gates(v: Verifier) -> None:
         "#FFFFFF" not in kv_svg
         and "#FFF3BF" not in kv_svg
         and not kv_yellow_glyph_bad
-        and kv_text.count("#1C1B19") == 11
+        and kv_text.count("#1C1B19") == 7
         and "highlight.color=#36301C" in kv_text
         and "highlight.text.color=#F4EFE6" in kv_text
-        and "tooltip.text.color=#1C1B19" in kv_text
+        and "tooltip.base.color=#211F1C" in kv_text
+        and "tooltip.text.color=#F4EFE6" in kv_text
         and "progress.indicator.text.color=#1C1B19" in kv_text
         and "text.press.color=#1C1B19" in kv_btn_block
         and "text.toggle.color=#1C1B19" in kv_btn_block
         and "text.press.color=#1C1B19" in kv_hdr_block
         and "text.press.color=#1C1B19" in kv_mi_block
-        and "text.normal.color=#1C1B19" in kv_tt_block
+        and "text.toggle.color=#F4EFE6" in kv_mi_block
+        and "frame=true" in kv_tt_block
+        and "text.normal.color=#F4EFE6" in kv_tt_block
         and "text.normal.color=#1C1B19" in kv_tb_block
         and "text.focus.color=#1C1B19" in kv_tb_block
         and "text.press.color=#F4EFE6" in kv_cb_block
@@ -7854,8 +7859,8 @@ def verify_v114_gates(v: Verifier) -> None:
         and "text.press.color=#F4EFE6" in kv_rb_block
         and "text.toggle.color=#F4EFE6" in kv_rb_block
         and "text.normal.color=#F4EFE6" in kv_pb_block
-        and "text.toggle.color=#1C1B19" in kv_tab_block
-        and "text.press.color=#1C1B19" in kv_tab_block
+        and "text.toggle.color=#F4EFE6" in kv_tab_block
+        and "text.press.color=#F4EFE6" in kv_tab_block
         and "tab-close-toggled" in kv_svg
         and "text.color=#F4EFE6" in kv_text
         and "button.text.color=#F4EFE6" in kv_text
@@ -7865,8 +7870,136 @@ def verify_v114_gates(v: Verifier) -> None:
         and "plasma-xdg-desktop-portal-kde.service" in theme_src
         and "try-restart" in theme_src
         and "portal-restart" in theme_src,
-        "SlabDark Kvantum has zero cream-on-yellow states (11 #1C1B19 fg entries + 21 SVG glyphs), keeps chalk text on dark CheckBox/RadioButton/Progressbar tracks, and slab_theme_mode.py restarts the persistent portal service on live theme switches",
+        "SlabDark Kvantum has zero cream-on-yellow states (7 #1C1B19 fg entries + 21 SVG glyphs), aligns tooltip colors with frame=true, keeps chalk text on dark tab/CheckBox/RadioButton/Progressbar tracks, and slab_theme_mode.py restarts the persistent portal service on live theme switches",
         f"Dark file picker Kvantum or portal restart gate failed (count={kv_text.count('#1C1B19')}, bad_glyphs={kv_yellow_glyph_bad})",
+    )
+    kv_light_text = (ROOT_DIR / "dist" / "Kvantum" / "SlabLight" / "SlabLight.kvconfig").read_text(encoding="utf-8") if (ROOT_DIR / "dist" / "Kvantum" / "SlabLight" / "SlabLight.kvconfig").is_file() else ""
+    kv_light_svg = (ROOT_DIR / "dist" / "Kvantum" / "SlabLight" / "SlabLight.svg").read_text(encoding="utf-8") if (ROOT_DIR / "dist" / "Kvantum" / "SlabLight" / "SlabLight.svg").is_file() else ""
+    kv_light_tt_block = kv_light_text.split("[ToolTip]", 1)[1].split("[", 1)[0] if "[ToolTip]" in kv_light_text else ""
+    kv_light_mi_block = kv_light_text.split("[MenuItem]", 1)[1].split("[", 1)[0] if "[MenuItem]" in kv_light_text else ""
+    kv_dark_mbi_block = kv_text.split("[MenuBarItem]", 1)[1].split("[", 1)[0] if "[MenuBarItem]" in kv_text else ""
+    kv_light_mbi_block = kv_light_text.split("[MenuBarItem]", 1)[1].split("[", 1)[0] if "[MenuBarItem]" in kv_light_text else ""
+    kv_dark_el = etree.fromstring(kv_svg.encode("utf-8")) if kv_svg else None
+    kv_light_el = etree.fromstring(kv_light_svg.encode("utf-8")) if kv_light_svg else None
+    def _group_fills(root_el: etree._Element | None, gid: str) -> set[str]:
+        if root_el is None:
+            return set()
+        grp = root_el.find(f".//{{{SVG_NS}}}g[@id='{gid}']")
+        if grp is None:
+            return set()
+        return {(el.get("fill") or "").upper() for el in grp.iter() if el.get("fill") and el.get("fill-opacity") != "0"}
+    dk_cs = parse_kde_ini(ROOT_DIR / "dist" / "color-schemes" / "SlabDark.colors")
+    lt_cs = parse_kde_ini(ROOT_DIR / "dist" / "color-schemes" / "SlabLight.colors")
+    dk_tt_rgb = [int(x) for x in dk_cs.get("Colors:Tooltip", "BackgroundNormal").split(",")]
+    lt_tt_rgb = [int(x) for x in lt_cs.get("Colors:Tooltip", "BackgroundNormal").split(",")]
+    dk_tt_hex = f"#{dk_tt_rgb[0]:02X}{dk_tt_rgb[1]:02X}{dk_tt_rgb[2]:02X}"
+    lt_tt_hex = f"#{lt_tt_rgb[0]:02X}{lt_tt_rgb[1]:02X}{lt_tt_rgb[2]:02X}"
+    v.check(
+        "#33302B" in _group_fills(kv_dark_el, "menuitem-toggled")
+        and "#EFE8DC" in _group_fills(kv_light_el, "menuitem-toggled")
+        and "text.toggle.color=#F4EFE6" in kv_dark_mbi_block
+        and "text.toggle.color=#1C1B19" in kv_light_mi_block
+        and "text.toggle.color=#1C1B19" in kv_light_mbi_block,
+        "Kvantum emits menuitem-toggled matching menuitem-focused surface_hover fill in both SlabDark and SlabLight with aligned text.toggle.color",
+        f"Kvantum menuitem-toggled check failed: dark={_group_fills(kv_dark_el, 'menuitem-toggled')} light={_group_fills(kv_light_el, 'menuitem-toggled')}",
+    )
+    v.check(
+        "frame=true" in kv_tt_block
+        and "frame=true" in kv_light_tt_block
+        and f"tooltip.base.color={dk_tt_hex}" in kv_text
+        and f"tooltip.base.color={lt_tt_hex}" in kv_light_text
+        and dk_tt_hex in _group_fills(kv_dark_el, "tooltip-normal")
+        and lt_tt_hex in _group_fills(kv_light_el, "tooltip-normal")
+        and "text.normal.color=#F4EFE6" in kv_tt_block
+        and "text.normal.color=#1C1B19" in kv_light_tt_block,
+        "Kvantum [ToolTip] enables frame=true and aligns tooltip.base.color, tooltip-normal fill, and text color with [Colors:Tooltip] in both themes",
+        f"Kvantum tooltip alignment failed: dk={dk_tt_hex}/{_group_fills(kv_dark_el, 'tooltip-normal')} lt={lt_tt_hex}/{_group_fills(kv_light_el, 'tooltip-normal')}",
+    )
+    dark_tab_ok = (
+        "#36301C" in _group_fills(kv_dark_el, "tab-toggled")
+        and "#FFE066" in _group_fills(kv_dark_el, "tab-toggled-topleft")
+        and "#36301C" in _group_fills(kv_dark_el, "tab-toggled-topleft")
+        and "#36301C" in _group_fills(kv_dark_el, "floating-tab-toggled")
+        and "#FFE066" in _group_fills(kv_dark_el, "floating-tab-toggled-topleft")
+        and "#36301C" in _group_fills(kv_dark_el, "floating-tab-toggled-topleft")
+        and "#F4EFE6" in _group_fills(kv_dark_el, "tab-close-toggled")
+        and "#1C1B19" not in _group_fills(kv_dark_el, "tab-close-toggled")
+    )
+    v.check(
+        dark_tab_ok,
+        "SlabDark tab-toggled and floating-tab-toggled use #36301C fill with #FFE066 border and #F4EFE6 tab-close-toggled glyph",
+        f"SlabDark active tab check failed: tab={_group_fills(kv_dark_el, 'tab-toggled')}/{_group_fills(kv_dark_el, 'tab-toggled-topleft')} float={_group_fills(kv_dark_el, 'floating-tab-toggled')}/{_group_fills(kv_dark_el, 'floating-tab-toggled-topleft')} close={_group_fills(kv_dark_el, 'tab-close-toggled')}",
+    )
+    mb_dark_path = ROOT_DIR / "dist" / "plasma" / "desktoptheme" / "slab-dark" / "widgets" / "menubaritem.svg"
+    mb_dark_ok = False
+    mb_dark_detail = "missing"
+    if mb_dark_path.is_file():
+        mb_root = etree.fromstring(mb_dark_path.read_bytes())
+        mb_ids = {el.get("id") for el in mb_root.iter() if el.get("id")}
+        center_fills = {st: _group_fills(mb_root, f"{st}-center") for st in ("normal", "hover", "pressed")}
+        mb_dark_ok = (
+            all(f"{st}-center" in mb_ids for st in ("normal", "hover", "pressed"))
+            and all("#FFE066" not in fills for fills in center_fills.values())
+            and "#2F2C27" in center_fills["hover"]
+            and "#36301C" in center_fills["pressed"]
+        )
+        mb_dark_detail = f"centers={center_fills}"
+    v.check(
+        mb_dark_ok,
+        "slab-dark/widgets/menubaritem.svg defines normal/hover/pressed with zero #FFE066 background fill",
+        f"slab-dark/widgets/menubaritem.svg check failed: {mb_dark_detail}",
+    )
+    kon_mode_ok = False
+    kon_mode_detail = ""
+    try:
+        with tempfile.TemporaryDirectory(prefix="slab-kon-ini-") as ktmp:
+            kp = Path(ktmp)
+            kcfg = kp / "config"
+            kcfg.mkdir(parents=True, exist_ok=True)
+            kbin = kp / "bin"
+            kbin.mkdir(parents=True, exist_ok=True)
+            klog = kp / "kwrite.log"
+            kshim = kbin / "kwriteconfig6"
+            kshim.write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> '{klog}'\nexit 0\n", encoding="utf-8", newline="\n")
+            kshim.chmod(0o755)
+            konsolerc = kcfg / "konsolerc"
+            konsolerc.write_text("MenuBar=Disabled\n[Desktop Entry]\nDefaultProfile=Slab Dark.profile\n", encoding="utf-8", newline="\n")
+            kenv = dict(os.environ)
+            kenv["HOME"] = ktmp
+            kenv["XDG_CONFIG_HOME"] = str(kcfg)
+            kenv["XDG_DATA_HOME"] = str(kp / "data")
+            kenv["XDG_STATE_HOME"] = str(kp / "state")
+            kenv["PATH"] = f"{kbin}:{os.environ.get('PATH', '')}"
+            kcode = (
+                "import json, sys\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "import slab_theme_mode as m\n"
+                "sw = []\n"
+                "m._konsole_profile('light', False, sw)\n"
+                "print(json.dumps(sw))\n"
+            )
+            kr = subprocess.run([sys.executable, "-B", "-c", kcode, str(ROOT_DIR / "scripts")], env=kenv, capture_output=True, text=True, timeout=15, check=False)
+            sw_out = json.loads(kr.stdout) if kr.returncode == 0 and kr.stdout.strip() else []
+            log_txt = klog.read_text(encoding="utf-8") if klog.is_file() else ""
+            kon_mode_ok = (
+                kr.returncode == 0
+                and "konsole:ok" in sw_out
+                and "konsole:skipped" not in sw_out
+                and "DefaultProfile Slab Light.profile" in log_txt
+            )
+            un_txt = (ROOT_DIR / "uninstall.sh").read_text(encoding="utf-8")
+            ini_fn_start = un_txt.index("ini_read() {")
+            ini_fn_end = un_txt.index("\nrestore_key()", ini_fn_start)
+            ini_fn = un_txt[ini_fn_start:ini_fn_end]
+            ur = subprocess.run(["bash", "-c", f'{ini_fn}\nini_read "$1" "Desktop Entry" "DefaultProfile"', "_", str(konsolerc)], capture_output=True, text=True, timeout=15, check=False)
+            kon_mode_ok = kon_mode_ok and ur.returncode == 0 and ur.stdout.strip() == "Slab Dark.profile"
+            kon_mode_detail = f"sw={sw_out} log={log_txt!r} un_rc={ur.returncode} un_out={ur.stdout!r} err={kr.stderr!r}"
+    except Exception as exc:
+        kon_mode_detail = str(exc)
+    v.check(
+        kon_mode_ok,
+        "slab_theme_mode._konsole_profile() and uninstall.sh ini_read() parse konsolerc with root-level keys before [Desktop Entry]",
+        f"Root-level konsolerc regression test failed: {kon_mode_detail}",
     )
     install_sh_txt = (ROOT_DIR / "install.sh").read_text(encoding="utf-8")
     v.check(
@@ -7937,8 +8070,8 @@ def verify_v115_gates(v: Verifier) -> None:
     tab_ok = False
     if "[Tab]" in dark_kv_txt:
         tab_block = dark_kv_txt.split("[Tab]", 1)[1].split("[", 1)[0]
-        tab_ok = "text.toggle.color=#1C1B19" in tab_block
-    v.check(tab_ok, "SlabDark Kvantum [Tab] active label is #1C1B19 on yellow", "SlabDark [Tab] text.toggle.color regressed to cream")
+        tab_ok = "text.toggle.color=#F4EFE6" in tab_block and "text.press.color=#F4EFE6" in tab_block
+    v.check(tab_ok, "SlabDark Kvantum [Tab] active and pressed labels are #F4EFE6 on dark gold #36301C", "SlabDark [Tab] text.toggle.color or text.press.color regressed")
     dark_ini = parse_kde_ini(dark_kv)
     v.check(
         dark_ini.get("%General", "layout_margin") == "6"

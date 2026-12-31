@@ -1679,6 +1679,50 @@
     <path d="M 500 312 L 505 312 L 505 314 A 3 3 0 0 1 502 317 L 500 317 Z" fill="#FFE066" shape-rendering="geometricPrecision"/>
     <path d="M 500 312 L 506 312 L 506 314 A 4 4 0 0 1 502 318 L 500 318 Z M 500 312 L 500 316 L 502 316 A 2 2 0 0 0 504 314 L 504 312 Z" fill="#1C1B19" fill-rule="evenodd" shape-rendering="geometricPrecision"/>
   </g>
+  <g id="menuitem-toggled-topleft" inkscape:label="#menuitem-toggled-topleft">
+    <rect x="525" y="290" width="6" height="6" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
+    <path d="M 529 291 L 531 291 L 531 296 L 526 296 L 526 294 A 3 3 0 0 1 529 291 Z" fill="#EFE8DC" shape-rendering="geometricPrecision"/>
+    <path d="M 529 290 L 531 290 L 531 296 L 525 296 L 525 294 A 4 4 0 0 1 529 290 Z M 529 292 A 2 2 0 0 0 527 294 L 527 296 L 531 296 L 531 292 Z" fill="#1C1B19" fill-rule="evenodd" shape-rendering="geometricPrecision"/>
+  </g>
+  <g id="menuitem-toggled-top" inkscape:label="#menuitem-toggled-top">
+    <rect x="531" y="290" width="24" height="6" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
+    <rect x="531" y="291" width="24" height="5" rx="0" ry="0" fill="#EFE8DC" shape-rendering="crispEdges"/>
+    <rect x="531" y="290" width="24" height="2" rx="0" ry="0" fill="#1C1B19" shape-rendering="crispEdges"/>
+  </g>
+  <g id="menuitem-toggled-topright" inkscape:label="#menuitem-toggled-topright">
+    <rect x="555" y="290" width="6" height="6" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
+    <path d="M 555 291 L 557 291 A 3 3 0 0 1 560 294 L 560 296 L 555 296 Z" fill="#EFE8DC" shape-rendering="geometricPrecision"/>
+    <path d="M 555 290 L 557 290 A 4 4 0 0 1 561 294 L 561 296 L 555 296 Z M 555 292 L 555 296 L 559 296 L 559 294 A 2 2 0 0 0 557 292 Z" fill="#1C1B19" fill-rule="evenodd" shape-rendering="geometricPrecision"/>
+  </g>
+  <g id="menuitem-toggled-left" inkscape:label="#menuitem-toggled-left">
+    <rect x="525" y="296" width="6" height="16" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
+    <rect x="526" y="296" width="5" height="16" rx="0" ry="0" fill="#EFE8DC" shape-rendering="crispEdges"/>
+    <rect x="525" y="296" width="2" height="16" rx="0" ry="0" fill="#1C1B19" shape-rendering="crispEdges"/>
+  </g>
+  <g id="menuitem-toggled" inkscape:label="#menuitem-toggled">
+    <rect x="531" y="296" width="24" height="16" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
+    <rect x="531" y="296" width="24" height="16" rx="0" ry="0" fill="#EFE8DC" shape-rendering="crispEdges"/>
+  </g>
+  <g id="menuitem-toggled-right" inkscape:label="#menuitem-toggled-right">
+    <rect x="555" y="296" width="6" height="16" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
+    <rect x="555" y="296" width="5" height="16" rx="0" ry="0" fill="#EFE8DC" shape-rendering="crispEdges"/>
+    <rect x="559" y="296" width="2" height="16" rx="0" ry="0" fill="#1C1B19" shape-rendering="crispEdges"/>
+  </g>
+  <g id="menuitem-toggled-bottomleft" inkscape:label="#menuitem-toggled-bottomleft">
+    <rect x="525" y="312" width="6" height="6" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
+    <path d="M 526 312 L 531 312 L 531 317 L 529 317 A 3 3 0 0 1 526 314 Z" fill="#EFE8DC" shape-rendering="geometricPrecision"/>
+    <path d="M 525 312 L 531 312 L 531 318 L 529 318 A 4 4 0 0 1 525 314 Z M 527 312 L 527 314 A 2 2 0 0 0 529 316 L 531 316 L 531 312 Z" fill="#1C1B19" fill-rule="evenodd" shape-rendering="geometricPrecision"/>
+  </g>
+  <g id="menuitem-toggled-bottom" inkscape:label="#menuitem-toggled-bottom">
+    <rect x="531" y="312" width="24" height="6" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
+    <rect x="531" y="312" width="24" height="5" rx="0" ry="0" fill="#EFE8DC" shape-rendering="crispEdges"/>
+    <rect x="531" y="316" width="24" height="2" rx="0" ry="0" fill="#1C1B19" shape-rendering="crispEdges"/>
+  </g>
+  <g id="menuitem-toggled-bottomright" inkscape:label="#menuitem-toggled-bottomright">
+    <rect x="555" y="312" width="6" height="6" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
+    <path d="M 555 312 L 560 312 L 560 314 A 3 3 0 0 1 557 317 L 555 317 Z" fill="#EFE8DC" shape-rendering="geometricPrecision"/>
+    <path d="M 555 312 L 561 312 L 561 314 A 4 4 0 0 1 557 318 L 555 318 Z M 555 312 L 555 316 L 557 316 A 2 2 0 0 0 559 314 L 559 312 Z" fill="#1C1B19" fill-rule="evenodd" shape-rendering="geometricPrecision"/>
+  </g>
   <g id="menubar-normal-topleft" inkscape:label="#menubar-normal-topleft">
     <rect x="565" y="290" width="2" height="2" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
     <rect x="565" y="290" width="2" height="2" rx="0" ry="0" fill="#FBF7F0" shape-rendering="crispEdges"/>
@@ -1720,46 +1764,46 @@
   </g>
   <g id="tooltip-normal-topleft" inkscape:label="#tooltip-normal-topleft">
     <rect x="620" y="290" width="12" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
-    <path d="M 628 291 L 632 291 L 632 302 L 621 302 L 621 298 A 7 7 0 0 1 628 291 Z" fill="#FFE066" shape-rendering="geometricPrecision"/>
+    <path d="M 628 291 L 632 291 L 632 302 L 621 302 L 621 298 A 7 7 0 0 1 628 291 Z" fill="#FBF7F0" shape-rendering="geometricPrecision"/>
     <path d="M 628 290 L 632 290 L 632 302 L 620 302 L 620 298 A 8 8 0 0 1 628 290 Z M 628 292 A 6 6 0 0 0 622 298 L 622 302 L 632 302 L 632 292 Z" fill="#1C1B19" fill-rule="evenodd" shape-rendering="geometricPrecision"/>
   </g>
   <g id="tooltip-normal-top" inkscape:label="#tooltip-normal-top">
     <rect x="632" y="290" width="24" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
-    <rect x="632" y="291" width="24" height="11" rx="0" ry="0" fill="#FFE066" shape-rendering="crispEdges"/>
+    <rect x="632" y="291" width="24" height="11" rx="0" ry="0" fill="#FBF7F0" shape-rendering="crispEdges"/>
     <rect x="632" y="290" width="24" height="2" rx="0" ry="0" fill="#1C1B19" shape-rendering="crispEdges"/>
   </g>
   <g id="tooltip-normal-topright" inkscape:label="#tooltip-normal-topright">
     <rect x="656" y="290" width="12" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
-    <path d="M 656 291 L 660 291 A 7 7 0 0 1 667 298 L 667 302 L 656 302 Z" fill="#FFE066" shape-rendering="geometricPrecision"/>
+    <path d="M 656 291 L 660 291 A 7 7 0 0 1 667 298 L 667 302 L 656 302 Z" fill="#FBF7F0" shape-rendering="geometricPrecision"/>
     <path d="M 656 290 L 660 290 A 8 8 0 0 1 668 298 L 668 302 L 656 302 Z M 656 292 L 656 302 L 666 302 L 666 298 A 6 6 0 0 0 660 292 Z" fill="#1C1B19" fill-rule="evenodd" shape-rendering="geometricPrecision"/>
   </g>
   <g id="tooltip-normal-left" inkscape:label="#tooltip-normal-left">
     <rect x="620" y="302" width="12" height="24" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
-    <rect x="621" y="302" width="11" height="24" rx="0" ry="0" fill="#FFE066" shape-rendering="crispEdges"/>
+    <rect x="621" y="302" width="11" height="24" rx="0" ry="0" fill="#FBF7F0" shape-rendering="crispEdges"/>
     <rect x="620" y="302" width="2" height="24" rx="0" ry="0" fill="#1C1B19" shape-rendering="crispEdges"/>
   </g>
   <g id="tooltip-normal" inkscape:label="#tooltip-normal">
     <rect x="632" y="302" width="24" height="24" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
-    <rect x="632" y="302" width="24" height="24" rx="0" ry="0" fill="#FFE066" shape-rendering="crispEdges"/>
+    <rect x="632" y="302" width="24" height="24" rx="0" ry="0" fill="#FBF7F0" shape-rendering="crispEdges"/>
   </g>
   <g id="tooltip-normal-right" inkscape:label="#tooltip-normal-right">
     <rect x="656" y="302" width="12" height="24" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
-    <rect x="656" y="302" width="11" height="24" rx="0" ry="0" fill="#FFE066" shape-rendering="crispEdges"/>
+    <rect x="656" y="302" width="11" height="24" rx="0" ry="0" fill="#FBF7F0" shape-rendering="crispEdges"/>
     <rect x="666" y="302" width="2" height="24" rx="0" ry="0" fill="#1C1B19" shape-rendering="crispEdges"/>
   </g>
   <g id="tooltip-normal-bottomleft" inkscape:label="#tooltip-normal-bottomleft">
     <rect x="620" y="326" width="12" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
-    <path d="M 621 326 L 632 326 L 632 337 L 628 337 A 7 7 0 0 1 621 330 Z" fill="#FFE066" shape-rendering="geometricPrecision"/>
+    <path d="M 621 326 L 632 326 L 632 337 L 628 337 A 7 7 0 0 1 621 330 Z" fill="#FBF7F0" shape-rendering="geometricPrecision"/>
     <path d="M 620 326 L 632 326 L 632 338 L 628 338 A 8 8 0 0 1 620 330 Z M 622 326 L 622 330 A 6 6 0 0 0 628 336 L 632 336 L 632 326 Z" fill="#1C1B19" fill-rule="evenodd" shape-rendering="geometricPrecision"/>
   </g>
   <g id="tooltip-normal-bottom" inkscape:label="#tooltip-normal-bottom">
     <rect x="632" y="326" width="24" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
-    <rect x="632" y="326" width="24" height="11" rx="0" ry="0" fill="#FFE066" shape-rendering="crispEdges"/>
+    <rect x="632" y="326" width="24" height="11" rx="0" ry="0" fill="#FBF7F0" shape-rendering="crispEdges"/>
     <rect x="632" y="336" width="24" height="2" rx="0" ry="0" fill="#1C1B19" shape-rendering="crispEdges"/>
   </g>
   <g id="tooltip-normal-bottomright" inkscape:label="#tooltip-normal-bottomright">
     <rect x="656" y="326" width="12" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" shape-rendering="crispEdges"/>
-    <path d="M 656 326 L 667 326 L 667 330 A 7 7 0 0 1 660 337 L 656 337 Z" fill="#FFE066" shape-rendering="geometricPrecision"/>
+    <path d="M 656 326 L 667 326 L 667 330 A 7 7 0 0 1 660 337 L 656 337 Z" fill="#FBF7F0" shape-rendering="geometricPrecision"/>
     <path d="M 656 326 L 668 326 L 668 330 A 8 8 0 0 1 660 338 L 656 338 Z M 656 326 L 656 336 L 660 336 A 6 6 0 0 0 666 330 L 666 326 Z" fill="#1C1B19" fill-rule="evenodd" shape-rendering="geometricPrecision"/>
   </g>
   <g id="menuitem-left-normal" inkscape:label="#menuitem-left-normal">

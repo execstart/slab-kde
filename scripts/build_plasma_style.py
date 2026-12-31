@@ -1155,6 +1155,40 @@ def _svg_viewitem(c: dict[str, str], rad: dict[str, Any], g: dict[str, Any]) -> 
     return doc.to_bytes()
 
 
+def _svg_menubaritem(c: dict[str, str], rad: dict[str, Any], g: dict[str, Any]) -> bytes:
+    doc = SvgDocument(200, 180)
+    bw = g["border_sm"]
+    r = rad["radius_control"]
+    corner = max(r + bw + 2, 12)
+    spec = NineSliceSpec(corner, corner, corner, corner, 24, 20)
+    doc.add_hint_stretch_borders(10, 10)
+
+    _emit_transparent_box(doc, "normal", 10, 26, spec)
+    doc.add_margins("normal", 60, 26, 6, 10, 6, 10)
+
+    for idx, (st, fill, bd) in enumerate(
+        (
+            ("hover", c["surface_alt"] if "border_primary" in c else c["tint_yellow"], c.get("border_primary", c["ink"])),
+            ("pressed", c["accent_selection_soft"] if "border_primary" in c else c["accent_secondary"], c.get("selection_border", c["ink"])),
+        )
+    ):
+        y = 72 + idx * 46
+        NineSliceBuilder.emit_rounded_box(
+            doc,
+            st,
+            10,
+            y,
+            spec,
+            fill=fill,
+            border_color=bd,
+            border_w=bw,
+            radius=r,
+            inset=(2, 1),
+        )
+        doc.add_margins(st, 60, y, 6, 10, 6, 10)
+    return doc.to_bytes()
+
+
 def _svg_frame(c: dict[str, str], rad: dict[str, Any], g: dict[str, Any]) -> bytes:
     doc = SvgDocument(180, 180)
     bw = g["border_sm"]
@@ -1337,6 +1371,7 @@ def build_all_plasma_style(tokens: dict[str, Any], root: Path) -> list[Path]:
         base / "widgets" / "listitem.svg": _svg_listitem(c, rad, g),
         base / "widgets" / "tabbar.svg": _svg_tabbar(c, rad, g),
         base / "widgets" / "viewitem.svg": _svg_viewitem(c, rad, g),
+        base / "widgets" / "menubaritem.svg": _svg_menubaritem(c, rad, g),
         base / "widgets" / "frame.svg": _svg_frame(c, rad, g),
         base / "widgets" / "pager.svg": _svg_pager(c, rad, g),
         base / "widgets" / "busywidget.svg": _svg_busywidget(c),
