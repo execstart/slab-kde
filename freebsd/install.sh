@@ -119,6 +119,9 @@ $kv/" $c
 theme() {
 	"$HOME/.local/bin/slab-theme" coral
 	kwriteconfig6 --file krunnerrc --group General --key FreeFloating true
+	# top panel slides out and in around fullscreen windows
+	kwriteconfig6 --file kwinrc --group Plugins --key slab-panel-fullscreenEnabled true
+	qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect slab-panel-fullscreen >/dev/null || true
 	echo "theme: done"
 }
 
@@ -205,6 +208,7 @@ check() {
 	has "window frames" /usr/local/lib/qt6/plugins/org.kde.kdecoration3/org.slab.frame.so
 	has "search box" "$HOME/.local/libexec/krunner-fit"
 	has "tray helper" "$HOME/.local/libexec/xembedsniproxy-64"
+	has "panel slide" "$S/kwin/effects/slab-panel-fullscreen/metadata.json"
 	has "login theme" /usr/local/share/sddm/themes/slab-coral
 	has "Bluetooth helper" /usr/local/libexec/slab-bt
 	if grep -q 'slab: own slide-in' /usr/local/share/plasma/shells/org.kde.plasma.desktop/contents/views/Panel.qml

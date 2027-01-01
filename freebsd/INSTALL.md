@@ -74,5 +74,7 @@ Ghostty follows the light/dark setting by itself.
 - Panels: copy `~/.config/plasma-org.kde.plasma.desktop-appletsrc.before-slab.*`
   back while plasmashell is stopped.
 - Dock: `doas python3 -I freebsd/src/dock/apply.py --restore`.
+- Top panel sliding for fullscreen windows: turn off "Panel slide for fullscreen
+  windows" in System Settings > Desktop Effects.
 - Other patched system files have a `.before-slab` copy beside them.
 - Theme: System Settings > Colors & Themes > Global Theme > Breeze.
