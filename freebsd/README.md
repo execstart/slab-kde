@@ -5,6 +5,7 @@ Coral variant, on FreeBSD 15.1 and KDE Plasma 6.8 (Wayland).
 
 - [Install it](INSTALL.md)
 - [Limitations and fixes](LIMITATIONS.md)
+- [Hardware and system fixes](https://github.com/execstart/freebsd-x13yoga-fixes) for the ThinkPad X13 Yoga Gen 2
 
 ## Screenshots
 
