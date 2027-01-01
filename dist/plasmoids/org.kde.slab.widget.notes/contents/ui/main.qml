@@ -12,14 +12,18 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     toolTipMainText: ""
     toolTipSubText: ""
-    implicitWidth: 274
-    implicitHeight: 412
-    Layout.minimumWidth: 274
-    Layout.preferredWidth: 274
-    Layout.maximumWidth: 274
-    Layout.minimumHeight: 412
-    Layout.preferredHeight: 412
-    Layout.maximumHeight: 412
+    readonly property real textScale: Math.max(80, Math.min(200, Plasmoid.configuration.textScale)) / 100
+    readonly property int cardW: Math.max(260, Math.min(636, Plasmoid.configuration.cardWidth))
+    readonly property int cardH: Math.max(360, Math.min(640, Plasmoid.configuration.cardHeight))
+    function sz(v) { return Math.round(v * textScale) }
+    implicitWidth: 640
+    implicitHeight: cardH + 32
+    Layout.minimumWidth: 640
+    Layout.preferredWidth: 640
+    Layout.maximumWidth: 640
+    Layout.minimumHeight: cardH + 32
+    Layout.preferredHeight: cardH + 32
+    Layout.maximumHeight: cardH + 32
     readonly property bool isDark: (Kirigami.Theme.backgroundColor.r * 0.299 + Kirigami.Theme.backgroundColor.g * 0.587 + Kirigami.Theme.backgroundColor.b * 0.114) < 0.5
     readonly property color cCanvas: isDark ? "#181715" : "#FBF7F0"
     readonly property color cCard: isDark ? "#24221F" : "#FFFFFF"
@@ -105,13 +109,22 @@ PlasmoidItem {
     }
 
     fullRepresentation: Item {
-        implicitWidth: 274
-        implicitHeight: 412
+        id: pad
+        implicitWidth: 640
+        implicitHeight: root.cardH + 32
+        readonly property int cardX: Math.max(0, Math.round((width - root.cardW) / 2))
+        readonly property int ringCount: Math.floor((root.cardW - 80) / 40) + 1
+        readonly property int ringStart: Math.round((root.cardW - ((ringCount - 1) * 40 + 11)) / 2)
+        readonly property int innerW: root.cardW - 24
+        readonly property int addH: root.sz(32)
+        readonly property int noteH: root.sz(84)
+        readonly property int addY: root.cardH - 16 - addH
+        readonly property int noteY: addY - 10 - noteH
         Repeater {
-            model: 6
+            model: pad.ringCount
             Rectangle {
                 required property int index
-                x: 36 + index * 40
+                x: pad.cardX + pad.ringStart + index * 40
                 y: 2
                 width: 11
                 height: 18
@@ -123,19 +136,19 @@ PlasmoidItem {
             }
         }
         Rectangle {
-            x: 9
+            x: pad.cardX + 3
             y: 23
-            width: 257
-            height: 380
+            width: root.cardW
+            height: root.cardH
             radius: 20
             color: root.cShadow
             border.width: 0
         }
         Rectangle {
-            x: 6
+            x: pad.cardX
             y: 20
-            width: 257
-            height: 380
+            width: root.cardW
+            height: root.cardH
             radius: 20
             color: root.cCanvas
             border.width: 2
@@ -160,10 +173,10 @@ PlasmoidItem {
                 color: "#1C1B19"
             }
             Repeater {
-                model: 6
+                model: pad.ringCount
                 Rectangle {
                     required property int index
-                    x: 30 + index * 40
+                    x: pad.ringStart + index * 40
                     y: 6
                     width: 11
                     height: 11
@@ -174,30 +187,31 @@ PlasmoidItem {
             }
             Text {
                 x: 16
-                y: 30
+                y: 37 - height / 2
                 text: "DESK PAD"
                 color: root.cInkOnAccent
                 font.family: root.monoFont
-                font.pixelSize: 11
+                font.pixelSize: root.sz(11)
                 font.weight: Font.ExtraBold
                 font.hintingPreference: Font.PreferDefaultHinting
                 renderType: Text.NativeRendering
             }
             Rectangle {
-                x: 178
-                y: 26
-                width: 66
-                height: 20
+                x: root.cardW - width - 13
+                y: 36 - height / 2
+                width: openLabel.width + 18
+                height: root.sz(20)
                 radius: 8
                 color: "#FBF7F0"
                 border.width: 1
                 border.color: "#1C1B19"
                 Text {
+                    id: openLabel
                     anchors.centerIn: parent
                     text: root.openCount + " OPEN"
                     color: root.cInkOnAccent
                     font.family: root.monoFont
-                    font.pixelSize: 9
+                    font.pixelSize: root.sz(9)
                     font.weight: Font.ExtraBold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
@@ -206,36 +220,36 @@ PlasmoidItem {
             Flickable {
                 x: 12
                 y: 64
-                width: 233
-                height: 168
+                width: pad.innerW
+                height: pad.noteY - 70
                 contentHeight: taskColumn.height
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 Column {
                     id: taskColumn
-                    width: 233
+                    width: pad.innerW
                     Repeater {
                         model: root.taskItems
                         Item {
                             id: taskRow
                             required property var modelData
-                            width: 233
-                            height: 34
+                            width: pad.innerW
+                            height: root.sz(34)
                             property bool rowHover: taskRowMouse.containsMouse
                             Rectangle {
                                 id: checkBox
                                 x: 2
-                                y: 9
-                                width: 16
-                                height: 16
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: root.sz(16)
+                                height: root.sz(16)
                                 radius: 4
                                 color: modelData.done ? "#63E6BE" : root.cCard
                                 border.width: modelData.done ? 1.5 : 1.5
                                 border.color: modelData.done ? "#1C1B19" : root.cBorder
                                 Image {
                                     anchors.centerIn: parent
-                                    width: 11
-                                    height: 11
+                                    width: root.sz(11)
+                                    height: root.sz(11)
                                     visible: modelData.done
                                     source: Qt.resolvedUrl("../icons/check.svg")
                                     smooth: true
@@ -247,32 +261,32 @@ PlasmoidItem {
                                 }
                             }
                             Text {
-                                x: 26
+                                x: root.sz(16) + 10
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 172
+                                width: parent.width - x - root.sz(22) - 14
                                 elide: Text.ElideRight
                                 text: String(modelData.text || "")
                                 color: modelData.done ? root.cInkMuted : root.cInk
                                 font.family: root.uiFont
-                                font.pixelSize: 12
+                                font.pixelSize: root.sz(12)
                                 font.weight: Font.DemiBold
                                 font.strikeout: Boolean(modelData.done)
                                 font.hintingPreference: Font.PreferDefaultHinting
                                 renderType: Text.NativeRendering
                             }
                             Rectangle {
-                                x: 201
-                                y: 6
-                                width: 22
-                                height: 22
+                                x: parent.width - width - 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: root.sz(22)
+                                height: root.sz(22)
                                 radius: 6
                                 color: delMouse.containsMouse ? "#FF8080" : Qt.rgba(0, 0, 0, 0)
                                 border.width: 0
                                 Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
                                 Image {
                                     anchors.centerIn: parent
-                                    width: 12
-                                    height: 12
+                                    width: root.sz(12)
+                                    height: root.sz(12)
                                     opacity: delMouse.containsMouse ? 1.0 : 0.55
                                     source: Qt.resolvedUrl(root.isDark ? "../icons/close-chalk.svg" : "../icons/close.svg")
                                     smooth: true
@@ -287,10 +301,10 @@ PlasmoidItem {
                             }
                             Row {
                                 x: 2
-                                y: 33
+                                y: parent.height - 1
                                 spacing: 4
                                 Repeater {
-                                    model: 26
+                                    model: Math.floor(pad.innerW / 9)
                                     Rectangle { width: 5; height: 1; color: root.cInnerBorder; opacity: 0.7 }
                                 }
                             }
@@ -307,7 +321,7 @@ PlasmoidItem {
                         text: "No open tasks"
                         color: root.cInkMuted
                         font.family: root.uiFont
-                        font.pixelSize: 12
+                        font.pixelSize: root.sz(12)
                         font.weight: Font.Medium
                         font.hintingPreference: Font.PreferDefaultHinting
                         renderType: Text.NativeRendering
@@ -316,9 +330,9 @@ PlasmoidItem {
             }
             Rectangle {
                 x: 12
-                y: 238
-                width: 233
-                height: 84
+                y: pad.noteY
+                width: pad.innerW
+                height: pad.noteH
                 radius: 12
                 color: root.cTrack
                 border.width: 1
@@ -329,7 +343,7 @@ PlasmoidItem {
                     text: "SCRATCH NOTE"
                     color: root.cInkMuted
                     font.family: root.monoFont
-                    font.pixelSize: 9
+                    font.pixelSize: root.sz(9)
                     font.weight: Font.ExtraBold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
@@ -342,20 +356,24 @@ PlasmoidItem {
                     text: "SAVED"
                     color: root.cInkMuted
                     font.family: root.monoFont
-                    font.pixelSize: 9
+                    font.pixelSize: root.sz(9)
                     font.weight: Font.Bold
                     font.hintingPreference: Font.PreferDefaultHinting
                     renderType: Text.NativeRendering
                 }
+                QQC2.ScrollView {
+                    id: scratchScroll
+                    x: 8
+                    y: root.sz(9) + 14
+                    width: parent.width - 16
+                    height: parent.height - y - 6
+                    clip: true
+                    QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
                 QQC2.TextArea {
                     id: scratchArea
-                    x: 8
-                    y: 24
-                    width: 217
-                    height: 52
                     color: root.cInk
                     font.family: root.uiFont
-                    font.pixelSize: 12
+                    font.pixelSize: root.sz(12)
                     wrapMode: TextEdit.Wrap
                     background: Rectangle { color: Qt.rgba(0, 0, 0, 0) }
                     Component.onCompleted: {
@@ -367,16 +385,17 @@ PlasmoidItem {
                         if (!root.scratchUpdating) scratchDebounce.restart()
                     }
                 }
+                }
             }
             Item {
                 x: 12
-                y: 332
-                width: 233
-                height: 36
+                y: pad.addY
+                width: pad.innerW
+                height: pad.addH + 4
                 Rectangle {
                     y: 2
-                    width: 197
-                    height: 32
+                    width: parent.width - pad.addH - 8
+                    height: pad.addH
                     radius: 10
                     color: root.cTrack
                     border.width: 1
@@ -387,7 +406,7 @@ PlasmoidItem {
                         anchors.margins: 3
                         color: root.cInk
                         font.family: root.uiFont
-                        font.pixelSize: 12
+                        font.pixelSize: root.sz(12)
                         placeholderText: "Add task..."
                         background: Rectangle { color: Qt.rgba(0, 0, 0, 0) }
                         onAccepted: {
@@ -397,23 +416,23 @@ PlasmoidItem {
                     }
                 }
                 Item {
-                    x: 203
+                    x: parent.width - pad.addH
                     y: 2
-                    width: 32
-                    height: 32
+                    width: pad.addH
+                    height: pad.addH
                     Rectangle {
                         x: 2
                         y: 2
-                        width: 30
-                        height: 30
+                        width: parent.width - 2
+                        height: parent.height - 2
                         radius: 8
                         color: root.cShadow
                         border.width: 0
                     }
                     Rectangle {
                         id: addBtnFace
-                        width: 30
-                        height: 30
+                        width: parent.width - 2
+                        height: parent.height - 2
                         radius: 8
                         x: addBtnMouse.pressed ? 2 : (addBtnMouse.containsMouse ? -1 : 0)
                         y: addBtnMouse.pressed ? 2 : (addBtnMouse.containsMouse ? -1 : 0)
@@ -424,8 +443,8 @@ PlasmoidItem {
                         Behavior on y { NumberAnimation { duration: addBtnMouse.pressed ? 55 : 130; easing.type: addBtnMouse.pressed ? Easing.OutQuad : Easing.OutCubic } }
                         Image {
                             anchors.centerIn: parent
-                            width: 16
-                            height: 16
+                            width: root.sz(16)
+                            height: root.sz(16)
                             source: Qt.resolvedUrl("../icons/plus.svg")
                             smooth: true
                         }

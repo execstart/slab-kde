@@ -7,5 +7,14 @@
     <entry name="scratchNote" type="String">
       <default></default>
     </entry>
+    <entry name="textScale" type="Int">
+      <default>135</default>
+    </entry>
+    <entry name="cardWidth" type="Int">
+      <default>610</default>
+    </entry>
+    <entry name="cardHeight" type="Int">
+      <default>380</default>
+    </entry>
   </group>
 </kcfg>

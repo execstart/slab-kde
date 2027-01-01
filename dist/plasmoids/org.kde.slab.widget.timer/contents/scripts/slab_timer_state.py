@@ -7,6 +7,7 @@ import fcntl
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -256,6 +257,25 @@ def cmd_mark_notified(s: dict[str, Any], end_ms: int) -> bool:
     return claimed
 
 
+ALARM = "/usr/local/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"
+
+
+def alert_done(total_sec: int) -> None:
+    """A notification that never expires (not "critical": its side bar pokes out of the frame), and the alarm sound three times."""
+    minutes, seconds = divmod(max(0, total_sec), 60)
+    length = f"{minutes} min" + (f" {seconds} s" if seconds else "")
+    commands = [["notify-send", "--expire-time=0", "--app-name=Timer", "--icon=chronometer",
+                 "Timer done", f"Your {length} timer has finished."]]
+    if os.path.exists(ALARM):
+        commands.append(["sh", "-c", 'for i in 1 2 3; do pw-play "$0" || break; done', ALARM])
+    for command in commands:
+        try:  # detached, and no pipes: the widget waits for this script's output to close
+            subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            pass
+
+
 def main(argv: list[str]) -> int:
     cmd = argv[0] if argv else "get"
     if cmd == "get":
@@ -300,6 +320,8 @@ def main(argv: list[str]) -> int:
             claimed = cmd_mark_notified(state, end_ms)
             state["updated_ms"] = _now_ms()
             _atomic_write(state)
+        if claimed:
+            alert_done(int(state.get("timer_total_sec") or 0))
         print(json.dumps({"ok": True, "claimed": claimed, "end_ms": end_ms}, separators=(",", ":")))
         return 0
     print(json.dumps({"ok": False, "error": f"unknown command: {cmd}"}, separators=(",", ":")))
