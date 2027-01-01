@@ -1,3 +1,5 @@
+> **FreeBSD port (branch `freebsd`, modified from upstream):** see [freebsd/INSTALL.md](freebsd/INSTALL.md) and [freebsd/LIMITATIONS.md](freebsd/LIMITATIONS.md). The instructions below are upstream's, for Linux.
+
 <div align="center">
 
 <img src="previews/showcase/logo.png" alt="Slab logo" width="520" />

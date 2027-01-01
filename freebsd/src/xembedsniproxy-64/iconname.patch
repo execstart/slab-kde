@@ -1,0 +1,101 @@
+--- src.orig/sniproxy.cpp	2026-12-30 01:26:30.125918000 +0700
++++ src/sniproxy.cpp	2026-12-30 01:29:01.535478000 +0700
+@@ -6,6 +6,9 @@
+     SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+ 
++#include <QDir>
++#include <QPainter>
++#include <QSvgRenderer>
+ #include "sniproxy.h"
+ 
+ #include <algorithm>
+@@ -215,6 +218,39 @@
+     QDBusConnection::disconnectFromBus(m_dbus.name());
+ }
+ 
++// NetworkMgr only gives us a small picture of one of a few themed SVGs. Work out
++// which one (comparing shapes, so the colour does not matter) and return its
++// name, so that Plasma can draw the vector itself at full sharpness.
++static QString matchThemedIcon(const QImage &picture)
++{
++    const QImage got = picture.convertToFormat(QImage::Format_ARGB32);
++    const QDir dir(QStringLiteral("/usr/local/share/icons/slab-icons-light/status"));
++    QString best;
++    double bestScore = 12.0; // largest mean alpha difference accepted (0-255)
++    const auto files = dir.entryList({QStringLiteral("nm-*.svg")}, QDir::Files);
++    for (const QString &file : files) {
++        QSvgRenderer svg(dir.filePath(file));
++        QImage want(got.size(), QImage::Format_ARGB32);
++        want.fill(Qt::transparent);
++        {
++            QPainter painter(&want);
++            svg.render(&painter);
++        }
++        qint64 sum = 0;
++        for (int y = 0; y < got.height(); ++y) {
++            for (int x = 0; x < got.width(); ++x) {
++                sum += std::abs(qAlpha(got.pixel(x, y)) - qAlpha(want.pixel(x, y)));
++            }
++        }
++        const double score = double(sum) / std::max(1, got.width() * got.height());
++        if (score < bestScore) {
++            bestScore = score;
++            best = file.chopped(4);
++        }
++    }
++    return best;
++}
++
+ void SNIProxy::update()
+ {
+     QImage image = getImageNonComposite();
+@@ -230,6 +266,9 @@
+     if (w > s_embedSize || h > s_embedSize) {
+         qCDebug(SNIPROXY) << "Scaling pixmap of window" << m_windowId << Title() << "from w*h" << w << h;
+         m_pixmap = m_pixmap.scaled(s_embedSize, s_embedSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
++    }
++    if (Title() == QLatin1String("networkmgr")) {
++        m_iconName = matchThemedIcon(m_pixmap.toImage());
+     }
+     Q_EMIT NewIcon();
+     Q_EMIT NewToolTip();
+--- src.orig/sniproxy.h	2026-12-30 01:26:30.125835000 +0700
++++ src/sniproxy.h	2026-12-30 01:29:01.535248000 +0700
+@@ -32,6 +32,7 @@
+     Q_PROPERTY(QString Status READ Status)
+     Q_PROPERTY(int WindowId READ WindowId)
+     Q_PROPERTY(bool ItemIsMenu READ ItemIsMenu)
++    Q_PROPERTY(QString IconName READ IconName)
+     Q_PROPERTY(KDbusImageVector IconPixmap READ IconPixmap)
+ 
+ public:
+@@ -76,6 +77,10 @@
+     /**
+      * @return a serialization of the icon data
+      */
++    QString IconName() const
++    {
++        return m_iconName;
++    }
+     KDbusImageVector IconPixmap() const;
+ 
+ public Q_SLOTS:
+@@ -154,6 +159,7 @@
+     xcb_window_t m_containerWid;
+     static int s_serviceCount;
+     QPixmap m_pixmap;
++    QString m_iconName; // set when the picture is recognised as a themed icon
+     InjectMode m_injectMode;
+     QTimer m_deactivateTimer;
+ };
+--- src.orig/org.kde.StatusNotifierItem.xml	2026-12-30 01:26:30.125813000 +0700
++++ src/org.kde.StatusNotifierItem.xml	2026-12-30 01:29:01.535102000 +0700
+@@ -13,6 +13,7 @@
+     <property name="ItemIsMenu" type="b" access="read"/>
+ 
+ 
++    <property name="IconName" type="s" access="read"/>
+     <property name="IconPixmap" type="(iiay)" access="read">
+       <annotation name="org.qtproject.QtDBus.QtTypeName" value="KDbusImageVector"/>
+     </property>

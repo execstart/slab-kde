@@ -1,0 +1,12 @@
+--- a/src/pipewireproduce.cpp
++++ b/src/pipewireproduce.cpp
+@@ -722,7 +722,8 @@
+         }
+ 
+         auto frameTime = 1000.0 / (m_maxFramerate.numerator / m_maxFramerate.denominator);
+-        if ((pts - m_previousPts) < frameTime) {
++        // pts is truncated to whole milliseconds: 60 Hz arrives as 16 or 17 ms, never 16.67
++        if ((pts - m_previousPts) < static_cast<int64_t>(frameTime)) {
+             return;
+         }
+     }

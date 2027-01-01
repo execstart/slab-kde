@@ -1,0 +1,24 @@
+# Slab Coral Dark
+background = #181715
+foreground = #F4EFE6
+cursor-color = #FF7B6B
+cursor-text = #181715
+selection-background = #5A2E28
+selection-foreground = #F4EFE6
+split-divider-color = #FF7B6B
+palette = 0=#24221F
+palette = 1=#FF7B6B
+palette = 2=#7ADBD1
+palette = 3=#FFD23F
+palette = 4=#8E9AFF
+palette = 5=#FF9C90
+palette = 6=#2EC4B6
+palette = 7=#F4EFE6
+palette = 8=#6E675C
+palette = 9=#FF9C90
+palette = 10=#9FE8DF
+palette = 11=#FFE07F
+palette = 12=#BAC2FF
+palette = 13=#FFD5CF
+palette = 14=#7ADBD1
+palette = 15=#FFF5F0

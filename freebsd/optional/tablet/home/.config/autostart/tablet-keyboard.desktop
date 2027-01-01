@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Tablet mode on-screen keyboard
+Exec=@HOME@/.local/bin/tablet-keyboard.sh
+X-KDE-autostart-phase=2
+OnlyShowIn=KDE;
+NoDisplay=true

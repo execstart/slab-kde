@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.22)
+project(slabdeco CXX)
+set(CMAKE_CXX_STANDARD 20)
+find_package(ECM REQUIRED NO_MODULE)
+list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Svg)
+find_package(KF6 REQUIRED COMPONENTS CoreAddons Config)
+find_package(KDecoration3 REQUIRED)
+set(CMAKE_AUTOMOC ON)
+add_library(org.slab.frame MODULE slabdeco.cpp)
+set_target_properties(org.slab.frame PROPERTIES PREFIX ""
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins/org.kde.kdecoration3)
+target_link_libraries(org.slab.frame PRIVATE KDecoration3::KDecoration
+    KF6::CoreAddons KF6::ConfigCore Qt6::Gui Qt6::Svg)
+install(TARGETS org.slab.frame DESTINATION lib/qt6/plugins/org.kde.kdecoration3)

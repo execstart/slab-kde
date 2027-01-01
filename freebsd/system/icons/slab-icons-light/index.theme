@@ -1,0 +1,12 @@
+[Icon Theme]
+Name=slab-icons-light
+Comment=Outline network icons
+Inherits=Adwaita,hicolor
+Directories=status
+
+[status]
+Size=22
+MinSize=8
+MaxSize=256
+Type=Scalable
+Context=Status

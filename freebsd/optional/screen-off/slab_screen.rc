@@ -1,0 +1,49 @@
+#!/bin/sh
+#
+# PROVIDE: slab_screen
+# BEFORE: iwlwifi_fix slab_webcam
+# KEYWORD: suspend resume nojail
+#
+# Power the display off as soon as suspend preparation starts, and on again on wake.
+# This leaves the brightness alone: saving backlight 0 across suspend made the panel
+# wake at full brightness.
+
+. /etc/rc.subr
+
+name="slab_screen"
+extra_commands="suspend resume"
+suspend_cmd="slab_screen_suspend"
+resume_cmd="slab_screen_resume"
+start_cmd=":"
+stop_cmd=":"
+off=/var/run/slab-screen.off
+
+# $1 = on|off, asked of KWin in the desktop session
+dpms()
+{
+	# not pgrep: it skips its own ancestors
+	set -- "$1" $(ps -axo pid,user,comm | awk '$3 == "plasmashell" { print $1, $2; exit }')
+	pid=${2:-} user=${3:-}
+	[ -n "$pid" ] || return 1
+	vars=$(procstat -he "$pid" | tr ' ' '\n' |
+	    grep -E '^(XDG_RUNTIME_DIR|WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS)=' | tr '\n' ' ')
+	timeout -f 3 su -m "$user" -c "env $vars QT_QPA_PLATFORM=wayland /usr/local/bin/kscreen-doctor --dpms $1" >/dev/null 2>&1
+}
+
+slab_screen_suspend()
+{
+	dpms off || return 0
+	touch $off
+	# if the suspend never happens there is no resume event: do not leave the screen dark
+	/usr/sbin/daemon -f /bin/sh -c "sleep 30; [ -f $off ] && /usr/local/etc/rc.d/slab_screen oneresume"
+}
+
+slab_screen_resume()
+{
+	[ -f $off ] || return 0
+	rm -f $off
+	dpms on
+}
+
+load_rc_config "$name"
+run_rc_command "$1"

@@ -1,0 +1,175 @@
+#!/usr/local/bin/python3 -I
+"""Root half of the quick settings Bluetooth tile: slab-bt on|off|scan|connect MAC|disconnect
+Uses the FreeBSD base stack (legacy PIN pairing only) and virtual_oss for A2DP playback."""
+import json, os, re, subprocess, sys, time
+
+DEV, HCI = "ubt0", "ubt0hci"
+CONF, HOSTS = "/etc/bluetooth/hcsecd.conf", "/etc/bluetooth/hosts"
+MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
+VOSS = r"^/usr/sbin/virtual_oss .*-d dsp\.bluetooth"
+CTL = "/dev/vdsp.bluetooth"
+ENV = {"PATH": "/sbin:/bin:/usr/sbin:/usr/bin"}
+
+def run(*cmd, timeout=30):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, env=ENV)
+        return p.returncode, p.stdout
+    except subprocess.TimeoutExpired:
+        return 124, ""
+
+def hci(*args):
+    return run("/usr/sbin/hccontrol", "-N", "-n", HCI, *args)
+
+def clean(name):  # names come from other people's devices
+    return re.sub(r"[^A-Za-z0-9 _.+-]", "", name)[:48].strip()
+
+def stack_up(tries):
+    for _ in range(tries):
+        if hci("read_bd_addr")[0] == 0:
+            return True
+        run("/usr/sbin/service", "bluetooth", "onestart", DEV)
+        time.sleep(1)
+    return hci("read_bd_addr")[0] == 0
+
+def power_cycle():
+    """The adapter can hang (USB_ERR_TIMEOUT) until its port is powered off and on."""
+    where = re.search(r"ugen=ugen(\d+\.\d+)", run("/sbin/sysctl", "-n", "dev.ubt.0.%location")[1])
+    if not where:
+        return
+    disconnect()
+    run("/usr/sbin/service", "hcsecd", "onestop")
+    run("/usr/sbin/service", "bluetooth", "onestop", DEV)
+    run("/usr/sbin/usbconfig", "-d", where[1], "power_off")
+    time.sleep(8)
+    run("/usr/sbin/usbconfig", "-d", where[1], "power_on")
+    time.sleep(20)  # re-attach and firmware upload by devd
+
+def on():
+    run("/sbin/kldload", "-n", "cuse")
+    if not stack_up(2):
+        power_cycle()
+        if not stack_up(3):
+            return "The adapter did not start"
+    if run("/usr/sbin/service", "hcsecd", "onestatus")[0] != 0:
+        run("/usr/bin/pkill", "-x", "hcsecd")
+        if run("/usr/sbin/service", "hcsecd", "onestart")[0] != 0:
+            return "The pairing service did not start"
+    return ""
+
+# virtual_oss is started once and never killed: killing it while PipeWire uses
+# its device leaves it stuck until reboot. Only its playback target changes.
+def audio_running():
+    return run("/usr/bin/pgrep", "-f", VOSS)[0] == 0
+
+def start_audio():
+    if not audio_running():
+        run("/usr/sbin/daemon", "-f", "/usr/sbin/virtual_oss", "-C", "2", "-c", "2", "-r", "44100", "-b", "16",
+            "-s", "1024.samples", "-R", "/dev/null", "-P", "/dev/null", "-d", "dsp.bluetooth", "-t", "vdsp.bluetooth")
+        for _ in range(20):
+            time.sleep(0.25)
+            if os.path.exists(CTL):
+                break
+
+def play_to(target):
+    return run("/usr/sbin/virtual_oss_cmd", CTL, "-P", target)[0]
+
+def disconnect():
+    if audio_running():
+        play_to("/dev/null")
+    for line in hci("read_connection_list")[1].splitlines()[1:]:
+        cols = line.split()
+        if len(cols) > 2 and cols[1].isdigit():
+            hci("disconnect", cols[1])
+
+def off():
+    disconnect()
+    run("/usr/sbin/service", "hcsecd", "onestop")   # saves the link keys
+    run("/usr/bin/pkill", "-x", "hcsecd")
+    run("/usr/sbin/service", "bluetooth", "onestop", DEV)
+
+def scan():
+    found = {}
+    for _ in range(2):
+        mac = None
+        for line in hci("inquiry")[1].splitlines():
+            key, _, value = line.strip().partition(": ")
+            if key == "BD_ADDR" and MAC.fullmatch(value):
+                mac = value
+                found.setdefault(mac, {"mac": mac, "name": "", "audio": False})
+            elif key == "Class" and mac:
+                parts = value.split(":")
+                if len(parts) == 3:
+                    found[mac]["audio"] = int(parts[1], 16) & 0x1F == 4
+    for d in found.values():
+        m = re.search(r"^Name: (.*)$", hci("remote_name_request", d["mac"])[1], re.M)
+        d["name"] = clean(m[1]) if m else ""
+    return list(found.values())
+
+def alias_for(mac):  # virtual_oss cannot take a full address: the name is too long
+    for line in open(HOSTS, errors="replace"):
+        cols = line.split()
+        if len(cols) > 1 and cols[0].lower() == mac and re.fullmatch(r"[A-Za-z0-9_-]{1,16}", cols[1]):
+            return cols[1]
+    alias = "bt" + mac.replace(":", "")[-8:]
+    with open(HOSTS, "a") as f:
+        f.write(f"\n{mac}\t{alias}\n")
+    return alias
+
+def allow_pairing(mac, name):
+    """Make sure hcsecd answers this device's PIN request with 0000."""
+    text = open(CONF).read()
+    block = next((m for m in re.finditer(r"device\s*\{[^}]*\}", text)
+                  if re.search(rf"(?i)bdaddr\s+{mac}\s*;", m[0])), None)
+    if block and not re.search(r"pin\s+nopin\s*;", block[0]):
+        return
+    if block:
+        new = text[:block.start()] + re.sub(r"pin\s+nopin\s*;", 'pin\t"0000";', block[0]) + text[block.end():]
+    else:
+        new = text + f'\ndevice {{\n\tbdaddr\t{mac};\n\tname\t"{name or "device"}";\n\tkey\tnokey;\n\tpin\t"0000";\n}}\n'
+    fd = os.open(CONF + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(new)
+    os.replace(CONF + ".new", CONF)
+    run("/usr/sbin/service", "hcsecd", "onerestart")
+
+def linked(mac):
+    return mac in hci("read_connection_list")[1]
+
+def connect(mac, name):
+    error = on()
+    if error:
+        return error
+    alias = alias_for(mac)
+    allow_pairing(mac, name)
+    disconnect()
+    start_audio()
+    time.sleep(1)
+    play_to(f"/dev/bluetooth/{alias}")
+    for _ in range(30):
+        time.sleep(0.5)
+        if linked(mac):
+            time.sleep(2)
+            if linked(mac):
+                return ""
+    disconnect()
+    return "Could not connect. Is it on and nearby? Some devices need pairing FreeBSD cannot do."
+
+cmd, args = (sys.argv[1:2] or [""])[0], sys.argv[2:]
+out = {"ok": True, "error": ""}
+if cmd == "on":
+    out["error"] = on()
+elif cmd == "recover":
+    power_cycle()
+    out["error"] = on()
+elif cmd == "off":
+    off()
+elif cmd == "scan":
+    out["devices"] = scan()
+elif cmd == "disconnect":
+    disconnect()
+elif cmd == "connect" and args and MAC.fullmatch(args[0]):
+    out["error"] = connect(args[0], clean(args[1]) if len(args) > 1 else "")
+else:
+    sys.exit("usage: slab-bt on|off|recover|scan|connect MAC [NAME]|disconnect")
+out["ok"] = not out["error"]
+print(json.dumps(out))

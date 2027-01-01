@@ -1,0 +1,3 @@
+#!/bin/sh
+# Show or hide the on-screen keyboard (65 is SIGRTMIN: toggle visibility).
+pkill -65 -x wvkbd-kde || exec "$HOME/.local/bin/wvkbd-kde" -L 360 -H 480

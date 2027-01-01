@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=XembedSniProxy
+Exec=@HOME@/.local/bin/xembedsniproxy-keepalive
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=0
+X-systemd-skip=true

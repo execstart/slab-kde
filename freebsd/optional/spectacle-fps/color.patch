@@ -1,0 +1,25 @@
+--- a/src/h264vaapiencoder.cpp	2026-12-30 16:19:57.726111000 +0700
++++ b/src/h264vaapiencoder.cpp	2026-12-30 16:19:57.744589000 +0700
+@@ -98,7 +98,9 @@
+     outputs->next = nullptr;
+ 
+     const auto colorRange = m_colorRange == PipeWireBaseEncodedStream::ColorRange::Full ? "full"s : "limited"s;
+-    const auto filterGraph = std::format("hwmap=mode=direct:derive_device=vaapi,scale_vaapi=format=nv12:mode=fast:out_range={}", colorRange);
++    const auto filterGraph = std::format("hwmap=mode=direct:derive_device=vaapi,scale_vaapi=format=nv12:mode=fast:out_range={}"
++                                         ":out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709",
++                                         colorRange);
+ 
+     ret = avfilter_graph_parse(m_avFilterGraph, filterGraph.data(), outputs, inputs, NULL);
+     if (ret < 0) {
+@@ -134,6 +136,11 @@
+     m_avCodecContext->max_b_frames = 0;
+     m_avCodecContext->gop_size = 100;
+     m_avCodecContext->pix_fmt = AV_PIX_FMT_VAAPI;
++    // say what scale_vaapi produced, or players have to guess (and guess BT.709 for HD)
++    m_avCodecContext->colorspace = AVCOL_SPC_BT709;
++    m_avCodecContext->color_primaries = AVCOL_PRI_BT709;
++    m_avCodecContext->color_trc = AVCOL_TRC_BT709;
++    m_avCodecContext->color_range = m_colorRange == PipeWireBaseEncodedStream::ColorRange::Full ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
+     m_avCodecContext->time_base = AVRational{1, 1000};
+ 
+     if (m_quality) {

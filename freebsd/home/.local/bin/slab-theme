@@ -1,0 +1,117 @@
+#!/bin/sh
+# Switch between the Slab looks.
+# Usage: slab-theme coral|coral-dark|light|dark
+data=$HOME/.local/share/slab-freebsd
+changeicons=$(ls /usr/local/lib/libexec/plasma-changeicons /usr/local/libexec/plasma-changeicons 2>/dev/null | head -1)
+
+kw() { kwriteconfig6 --notify "$@"; }
+
+decoration() { # library theme
+	kw --file kwinrc --group org.kde.kdecoration2 --key library "$1"
+	kw --file kwinrc --group org.kde.kdecoration2 --key theme "$2"
+	qdbus6 org.kde.KWin /KWin reconfigure
+}
+
+lock_wall() { # image file or wallpaper folder
+	kwriteconfig6 --file kscreenlockerrc --group Greeter --key WallpaperPlugin org.kde.image
+	for k in Image PreviewImage; do
+		kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper \
+		    --group org.kde.image --group General --key $k "file://$1"
+	done
+}
+
+login_theme() { # SDDM theme name (system file, needs doas)
+	doas -n sed -i '' "s/^Current=.*/Current=$1/" /usr/local/etc/sddm.conf.d/kde_settings.conf ||
+	    echo "slab-theme: could not change the login screen" >&2
+	c=slab-paper
+	if [ "$1" = slab-light ]; then
+		c=breeze_cursors
+		[ ! -d /usr/local/share/icons/Hackneyed-Dark ] || c=Hackneyed-Dark
+	fi
+	doas -n sed -i '' "s/^CursorTheme=.*/CursorTheme=$c/" /usr/local/etc/sddm.conf.d/kde_settings.conf
+	# the login screen's pointer comes from the system default cursor theme
+	doas -n sed -i '' "s/^Inherits=.*/Inherits=$c/" /usr/local/share/icons/default/index.theme
+}
+
+# The panel widgets have colours in their code. Recolour them, and reload the
+# panel last so it also picks up the new icons and wallpaper.
+fcitx_theme() { # theme name: the Japanese input candidate list
+	f=$HOME/.config/fcitx5/conf/classicui.conf
+	mkdir -p "${f%/*}"
+	{ grep -vE '^(Theme|DarkTheme|UseAccentColor|UseDarkTheme)=' "$f" 2>/dev/null
+	  printf 'Theme=%s\nDarkTheme=%s\nUseDarkTheme=False\nUseAccentColor=False\n' "$1" "$1"; } >"$f.new"
+	mv "$f.new" "$f"
+	qdbus6 org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1.ReloadAddonConfig classicui >/dev/null 2>&1
+}
+
+widget_palette() { # on|off
+	changed=$(python3 -I "$data/coral.py" widgets "$1")
+}
+reload_panel() {
+	rm -f "$HOME/.cache/icon-cache.kcache"
+	kquitapp6 plasmashell
+	sleep 3
+	daemon -f kstart plasmashell
+}
+
+case $1 in
+dark|light|coral|coral-dark)
+	case $1 in
+	dark) N=Dark ;;
+	light) N=Light ;;
+	coral) N=Coral ;;
+	coral-dark) N=CoralDark ;;
+	esac
+	case $1 in coral*) widget_palette on ;; *) widget_palette off ;; esac
+	plasma-apply-colorscheme "Slab$N"
+	plasma-apply-desktoptheme "slab-$1"
+	python3 -I "$data/colours.py"
+	if [ -f /usr/local/lib/qt6/plugins/org.kde.kdecoration3/org.slab.frame.so ]; then
+		decoration org.slab.frame "slab-$1"
+	else # plugin missing (not built yet): fall back to the image-based frame
+		decoration org.kde.kwin.aurorae.v2 "__aurorae__svg__slab-$1"
+	fi
+	"$changeicons" "slab-icons-$1"
+	kvantummanager --set "Slab$N"
+	kw --file kdeglobals --group KDE --key widgetStyle kvantum
+	for k in font menuFont toolBarFont; do
+		kw --file kdeglobals --group General --key $k "Plus Jakarta Sans,10,-1,5,400,0,0,0,0,0"
+	done
+	kw --file kdeglobals --group General --key smallestReadableFont "Plus Jakarta Sans,8,-1,5,400,0,0,0,0,0"
+	kw --file kdeglobals --group General --key fixed "JetBrains Mono,10,-1,5,400,0,0,0,0,0"
+	kw --file kdeglobals --group WM --key activeFont "Plus Jakarta Sans,10,-1,5,600,0,0,0,0,0"
+	mkdir -p "$HOME/.local/share/konsole"
+	printf '[Appearance]\nColorScheme=Slab%s\nFont=JetBrains Mono,10\n\n[General]\nName=Slab\nParent=FALLBACK/\n' "$N" \
+	    >"$HOME/.local/share/konsole/Slab.profile"
+	kwriteconfig6 --file konsolerc --group "Desktop Entry" --key DefaultProfile Slab.profile
+	plasma-apply-wallpaperimage "$HOME/.local/share/wallpapers/Slab$N"
+	if [ "$1" = coral-dark ]; then # ink picture to go with the light text
+		lock_wall "$HOME/.local/share/wallpapers/SlabCoralDark/lock.png"
+	elif [ "$1" = coral ]; then
+		lock_wall "$HOME/.local/share/wallpapers/SlabCoral/lock.png"
+	else
+		lock_wall "$HOME/.local/share/wallpapers/Slab$N"
+	fi
+	kwriteconfig6 --file ksplashrc --group KSplash --key Engine KSplashQML
+	kwriteconfig6 --file ksplashrc --group KSplash --key Theme "org.kde.slab-$1"
+	login_theme "slab-$1"
+	# Ghostty follows the system light/dark setting (Coral looks only; otherwise your own theme)
+	if [ "${1%-dark}" = coral ]; then
+		echo "theme = light:slab-coral,dark:slab-coral-dark" >"$HOME/.config/ghostty/slab.ghostty"
+	else
+		rm -f "$HOME/.config/ghostty/slab.ghostty"
+	fi
+	if [ "$1" != light ]; then plasma-apply-cursortheme slab-paper
+	elif [ -d /usr/local/share/icons/Hackneyed-Dark ]; then plasma-apply-cursortheme Hackneyed-Dark
+	else plasma-apply-cursortheme breeze_cursors; fi
+	fcitx_theme "slab-$1"
+	reload_panel
+	;;
+*)
+	echo "usage: slab-theme coral|coral-dark|light|dark" >&2
+	exit 2
+	;;
+esac
+
+# on-screen keyboard and its button pick up the new colours
+[ -x "$HOME/.local/bin/slab-osk" ] && "$HOME/.local/bin/slab-osk" restart

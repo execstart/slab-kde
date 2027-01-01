@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=wvkbd-kde
+Exec=@HOME@/.local/bin/wvkbd-kde
+X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input
+NoDisplay=true

@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Description": "Pixel-exact Slab window frames",
+        "Name": "Slab"
+    },
+    "org.kde.kdecoration3": {
+        "blur": false
+    }
+}

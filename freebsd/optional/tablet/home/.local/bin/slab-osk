@@ -1,0 +1,29 @@
+#!/bin/sh
+# On-screen keyboard in the colours of the current Plasma colour scheme.
+#   slab-osk keyboard | handle | restart
+bin=$HOME/.local/bin
+case $(kreadconfig6 --file kdeglobals --group General --key ColorScheme) in
+*Dark*) bg=181715 key=24221f sp=36301c press=ff7b6b text=f4efe6 ptext=1c1b19 line=8a8378 ;;
+*)      bg=fff5f0 key=ffffff sp=ffd5cf press=ff7b6b text=1c1b19 ptext=1c1b19 line=1c1b19 ;;
+esac
+export WVKBD_OUTLINE=$line
+
+case $1 in
+keyboard)
+	exec "$bin/wvkbd-kde" --hidden -L 360 -H 480 -R 10 --fn "Plus Jakarta Sans 17" \
+	    --bg $bg --fg $key --fg-sp $sp --press $press --press-sp $press \
+	    --text $text --text-sp $text --text-press $ptext --text-press-sp $ptext \
+	    --swipe ${press}60 --swipe-sp ${press}60 --text-swipe $text --text-swipe-sp $text ;;
+handle)
+	# a square coral button with a margin from the screen edge
+	exec env WVKBD_SHADOW=3 WVKBD_MARGIN_BOTTOM=12 "$bin/wvkbd-handle" -l handle --landscape-layers handle \
+	    --dock right --corner-radius 0 --width 76 -L 60 -H 60 --non-exclusive -R 16 --fn "Sans 24" \
+	    --bg $bg --bg-alpha 0 --fg-sp $press --press-sp $sp \
+	    --text-sp $ptext --text-press-sp $text ;;
+restart) # only if it is running (tablet mode); used after a theme switch
+	pgrep -qx 'wvkbd-kde|wvkbd-handle' || exit 0
+	pkill -x 'wvkbd-kde|wvkbd-handle'
+	sleep 1
+	daemon -f "$0" keyboard
+	daemon -f "$0" handle ;;
+esac

@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.kde.Spectacle
+# whole-number scaling: at 125% the toolbar icons and letters lose pixels
+# LD_LIBRARY_PATH: patched KPipeWireRecord, records 60 fps
+Exec=/usr/bin/env LD_LIBRARY_PATH=@HOME@/.local/lib/spectacle-fps QT_SCALE_FACTOR_ROUNDING_POLICY=Round /usr/local/bin/spectacle --dbus

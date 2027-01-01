@@ -1,0 +1,13 @@
+--- src.orig/view.cpp	2026-12-30 02:34:20.372429000 +0700
++++ src/view.cpp	2026-12-30 02:34:20.383693000 +0700
+@@ -101,7 +101,9 @@
+ {
+     if (m_floating) {
+         const QRect r = screen()->availableGeometry();
+-        return QMargins({0, r.height() / 3, 0, 0});
++        // patched: start higher, and keep a bottom margin so the list cannot run
++        // past the screen when a panel pushes the window down
++        return QMargins({0, r.height() / 6, 0, r.height() / 8});
+     } else {
+         return {}; // Zeros
+     }

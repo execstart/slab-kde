@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Keep tray icons in the arrow
+Exec=@HOME@/.local/bin/slab-tray-hide

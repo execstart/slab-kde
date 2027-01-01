@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run xembedsniproxy (X11 tray bridge) and restart it if it crashes, up to 5 times.
+n=0
+while [ "$n" -le 5 ]; do
+	p="$HOME/.local/libexec/xembedsniproxy-64" # 64px icons; system copy if it is missing
+	[ -x "$p" ] || p=/usr/local/bin/xembedsniproxy
+	"$p" && exit 0
+	echo "$(date): xembedsniproxy exited with status $?, restart $n"
+	n=$((n + 1))
+	sleep 3
+done

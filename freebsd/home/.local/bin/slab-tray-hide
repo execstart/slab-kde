@@ -1,0 +1,78 @@
+#!/usr/local/bin/python3 -I
+"""Move each new application tray icon into the tray arrow, once.
+
+Plasma shows new icons on the panel and has no setting to change that. Each
+app is handled only the first time it is seen, so later choices made in
+"Configure System Tray" are kept.
+"""
+import json, re, subprocess, time
+from pathlib import Path
+
+SEEN = Path.home() / ".local/state/slab-tray-hide.seen"
+WATCHER = ["--session", "--dest", "org.kde.StatusNotifierWatcher", "--object-path", "/StatusNotifierWatcher"]
+
+JS = """
+panels().forEach(function (p) {
+    p.widgets("org.kde.plasma.systemtray").forEach(function (w) {
+        w.currentConfigGroup = ["General"];
+        function list(k) { var v = w.readConfig(k, []); return (typeof v === "string" ? v.split(",") : v).filter(String); }
+        var hidden = list("hiddenItems"), shown = list("shownItems"), changed = false;
+        %s.forEach(function (id) {
+            if (hidden.indexOf(id) < 0 && shown.indexOf(id) < 0) { hidden.push(id); changed = true; }
+        });
+        if (changed) { w.writeConfig("hiddenItems", hidden); w.reloadConfig(); }
+        print("done");
+    });
+});
+"""
+
+
+def call(*args):
+    try:
+        return subprocess.run(["gdbus", "call", "--timeout", "5", *args], capture_output=True, text=True, timeout=15).stdout
+    except subprocess.TimeoutExpired:
+        return ""
+
+
+def item_ids():
+    items = call(*WATCHER, "--method", "org.freedesktop.DBus.Properties.Get",
+                 "org.kde.StatusNotifierWatcher", "RegisteredStatusNotifierItems")
+    ids = []
+    for item in re.findall(r"'([^']+)'", items):
+        name, _, path = item.partition("/")
+        out = call("--session", "--dest", name, "--object-path", "/" + (path or "StatusNotifierItem"),
+                   "--method", "org.freedesktop.DBus.Properties.Get", "org.kde.StatusNotifierItem", "Id")
+        m = re.match(r"\(<'([^',]+)'>,\)", out)
+        if m:
+            ids.append(m[1])
+    return ids
+
+
+def sweep():
+    seen = set(SEEN.read_text().splitlines()) if SEEN.exists() else set()
+    new = [i for i in item_ids() if i not in seen]
+    if not new:
+        return
+    done = call("--session", "--dest", "org.kde.plasmashell", "--object-path", "/PlasmaShell",
+                "--method", "org.kde.PlasmaShell.evaluateScript", JS % json.dumps(new))
+    if "done" in done:  # otherwise the panel is not ready; try again next time
+        SEEN.parent.mkdir(parents=True, exist_ok=True)
+        SEEN.write_text("\n".join(sorted(seen | set(new))) + "\n")
+
+
+def main():
+    while True:
+        monitor = subprocess.Popen(["stdbuf", "-oL", "gdbus", "monitor", *WATCHER],
+                                   stdout=subprocess.PIPE, text=True)
+        for _ in range(6):  # icons that were there before the panel was ready
+            sweep()
+            time.sleep(5)
+        for line in monitor.stdout:
+            if "StatusNotifierItemRegistered" in line:
+                time.sleep(2)
+                sweep()
+        monitor.wait()
+        time.sleep(5)
+
+
+main()

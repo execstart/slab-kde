@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Show or hide on-screen keyboard
+Icon=input-keyboard-virtual
+Exec=@HOME@/.local/bin/tablet-keyboard-toggle
+Categories=Utility;Accessibility;

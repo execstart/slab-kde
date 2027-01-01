@@ -1,0 +1,44 @@
+#!/bin/sh
+
+# Ask KDE to do it when someone is logged in, so the popup shows and the
+# brightness slider follows. // slab
+pid=$(/bin/pgrep -nx org_kde_powerdevil)
+if [ -n "$pid" ]; then
+  user=$(/bin/ps -o user= -p "$pid")
+  bus=$(/usr/bin/procstat -e "$pid" | tr ' ' '\n' | grep -m1 '^DBUS_SESSION_BUS_ADDRESS=')
+  case $1 in
+    up) step=0 ;;
+    down) step=1 ;;
+    *) exit 0 ;;
+  esac
+  # flag 1 = no popup in the middle of the screen; the island shows it
+  [ -n "$bus" ] && /usr/bin/su -m "$user" -c "/usr/bin/env $bus /usr/local/bin/gdbus call --session --timeout 2 \
+    --dest org.kde.ScreenBrightness --object-path /org/kde/ScreenBrightness \
+    --method org.kde.ScreenBrightness.AdjustBrightnessStep $step 1" >/dev/null 2>&1 && exit 0
+fi
+
+# no desktop session (login screen): set the backlight directly
+cur=$(/usr/bin/backlight -q)
+
+case $1 in
+  up)
+      if [ "$cur" -ge 50 ]; then
+        delta=10
+      elif [ "$cur" -ge 10 ]; then
+        delta=5
+      else
+        delta=2
+      fi
+      /usr/bin/backlight incr "$delta"
+    ;;
+  down)
+      if [ "$cur" -le 10 ]; then
+        delta=2
+      elif [ "$cur" -le 50 ]; then
+        delta=5
+      else
+        delta=10
+      fi
+      /usr/bin/backlight decr "$delta"
+    ;;
+esac

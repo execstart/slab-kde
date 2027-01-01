@@ -1,0 +1,5 @@
+#!/bin/sh
+# Patched KRunner (fits on screen when floating); system one if it is missing.
+p="$HOME/.local/libexec/krunner-fit"
+[ -x "$p" ] || p=/usr/local/bin/krunner
+exec "$p" "$@"

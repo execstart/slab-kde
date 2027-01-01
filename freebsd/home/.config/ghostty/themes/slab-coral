@@ -1,0 +1,24 @@
+# Slab Coral Reef, matches the Konsole scheme
+background = #FFF5F0
+foreground = #1C1B19
+cursor-color = #FF7B6B
+cursor-text = #1C1B19
+selection-background = #FFD5CF
+selection-foreground = #1C1B19
+split-divider-color = #FF7B6B
+palette = 0=#1C1B19
+palette = 1=#B53322
+palette = 2=#0E6642
+palette = 3=#784A0A
+palette = 4=#1D4E89
+palette = 5=#6D3278
+palette = 6=#1A5E7A
+palette = 7=#4E4942
+palette = 8=#3B3833
+palette = 9=#9A2416
+palette = 10=#0A5234
+palette = 11=#613A05
+palette = 12=#153D6E
+palette = 13=#54225E
+palette = 14=#12485E
+palette = 15=#2F2C28
