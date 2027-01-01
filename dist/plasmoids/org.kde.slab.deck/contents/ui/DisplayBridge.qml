@@ -7,9 +7,11 @@ Item {
     visible: false
     property bool nightLightActive: false
     property bool pollExpanded: false
-    property bool brightnessAvailable: brightCtrl.isBrightnessAvailable
+    // FreeBSD: PowerDevil lists no screen here, so fall back to backlight(8)
+    property int blLevel: -1
+    property bool brightnessAvailable: dispInst.count > 0 || blLevel >= 0
     property var primaryDisplay: dispInst.count > 0 ? dispInst.objectAt(0) : null
-    property int brightnessLevel: (primaryDisplay && primaryDisplay.maxBrightness > 0) ? Math.round((primaryDisplay.brightness / primaryDisplay.maxBrightness) * 100) : 80
+    property int brightnessLevel: (primaryDisplay && primaryDisplay.maxBrightness > 0) ? Math.round((primaryDisplay.brightness / primaryDisplay.maxBrightness) * 100) : (blLevel >= 0 ? blLevel : 80)
     readonly property string nightScript: (function() {
         var s = String(Qt.resolvedUrl("../scripts/slab_net_bt.py").toString())
         if (s.indexOf("file://") === 0) s = s.substring(7)
@@ -30,6 +32,21 @@ Item {
         }
     }
 
+    Plasma5Support.DataSource {
+        id: blDs
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(sourceName, data) {
+            var v = parseInt(String((data && data["stdout"]) || "").trim())
+            if (!isNaN(v)) dbridge.blLevel = v
+            disconnectSource(sourceName)
+        }
+    }
+
+    function refreshBacklight() {
+        blDs.connectSource("backlight -q")
+    }
+
     function shellQuote(s) {
         return "'" + String(s || "").replace(/'/g, "'\\''") + "'"
     }
@@ -42,17 +59,17 @@ Item {
         nightDs.connectSource("night-toggle|python3 " + shellQuote(nightScript) + " night-toggle")
     }
 
-    Component.onCompleted: refreshNight()
+    Component.onCompleted: { refreshNight(); refreshBacklight() }
 
     onPollExpandedChanged: {
-        if (pollExpanded) refreshNight()
+        if (pollExpanded) { refreshNight(); refreshBacklight() }
     }
 
     Timer {
         interval: 4000
         running: dbridge.pollExpanded
         repeat: true
-        onTriggered: dbridge.refreshNight()
+        onTriggered: { dbridge.refreshNight(); dbridge.refreshBacklight() }
     }
 
     Timer {
@@ -85,6 +102,9 @@ Item {
         var clamped = Math.max(5, Math.min(100, Math.round(pct)))
         if (primaryDisplay && primaryDisplay.maxBrightness > 0) {
             brightCtrl.setBrightness(primaryDisplay.displayName, Math.round((clamped / 100.0) * primaryDisplay.maxBrightness))
+        } else if (blLevel >= 0 && clamped !== blLevel) {
+            blLevel = clamped
+            blDs.connectSource("backlight " + clamped)
         }
     }
 }

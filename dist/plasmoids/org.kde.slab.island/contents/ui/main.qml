@@ -7,8 +7,6 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.plasma.private.keyboardindicator as KeyIndicator
-import org.kde.plasma.networkmanagement as PlasmaNM
-import org.kde.bluezqt as BluezQt
 import org.kde.taskmanager as TaskManager
 import org.kde.kirigami as Kirigami
 
@@ -101,6 +99,10 @@ PlasmoidItem {
     readonly property var monthNames: ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"]
 
     property bool hudVisible: false
+    property string hudKind: "volume"
+    readonly property bool hudBright: hudKind === "brightness"
+    readonly property int hudPercent: hudBright ? (brightnessLoader.item ? brightnessLoader.item.percent : 0) : volPercent
+    readonly property bool hudMuted: !hudBright && volMuted
     property string toastText: ""
     property string toastIcon: (root.isDark ? "../icons/bat-full-ink-chalk.svg" : "../icons/bat-full-ink.svg")
     property string toastBgColor: signalYellow
@@ -150,6 +152,7 @@ PlasmoidItem {
     property int timerInitialSeconds: 1500
     property bool timerRunning: false
     property bool stopwatchMode: false
+    property bool timerEditing: false
     property double timerEndEpochMs: 0
     property double stopwatchStartEpochMs: 0
     property int stopwatchBaseSeconds: 0
@@ -446,6 +449,8 @@ PlasmoidItem {
         if (remaining <= 0) {
             timerSeconds = 0
             timerRunning = false
+            timerPendingUntil = 0
+            pollTimerState()
             triggerToast("TIMER DONE", "../icons/timer-ink.svg", root.signalYellow, root.inkColor, 2500)
         } else {
             timerSeconds = remaining
@@ -459,6 +464,13 @@ PlasmoidItem {
         timerSeconds = secs
         timerEndEpochMs = Date.now() + secs * 1000
         timerRunning = true
+    }
+    function submitCustomTimer(text) {
+        var minutes = parseInt(text, 10)
+        timerEditing = false
+        if (!(minutes >= 1)) return
+        Plasmoid.configuration.customTimerMinutes = Math.min(999, minutes)
+        startCountdown(Math.min(999, minutes) * 60)
     }
     function startStopwatch() {
         pushTimerState("start-sw")
@@ -496,42 +508,6 @@ PlasmoidItem {
         timerEndEpochMs = 0
         stopwatchStartEpochMs = 0
         stopwatchBaseSeconds = 0
-    }
-    function btConnectedNames() {
-        var names = []
-        try {
-            var devs = BluezQt.Manager.connectedDevices || []
-            for (var i = 0; i < devs.length; i++) {
-                var d = devs[i]
-                names.push(String(d ? (d.name || d.alias || "") : ""))
-            }
-        } catch (e) {
-        }
-        return names
-    }
-    function syncBtConnectedToast() {
-        var names = root.btConnectedNames()
-        var joined = names.join("|")
-        if (!root.connInitialized) {
-            root.lastBtConnectedNames = joined
-            return
-        }
-        if (joined === root.lastBtConnectedNames) return
-        var prev = root.lastBtConnectedNames.length > 0 ? root.lastBtConnectedNames.split("|") : []
-        root.lastBtConnectedNames = joined
-        if (!BluezQt.Manager.bluetoothOperational) return
-        for (var i = 0; i < names.length; i++) {
-            if (prev.indexOf(names[i]) === -1) {
-                root.triggerToast("BT CONNECTED" + (names[i].length > 0 ? " · " + names[i] : ""), "../icons/bt-ink.svg", root.skyAccent, root.inkColor, 2200)
-                return
-            }
-        }
-        for (var j = 0; j < prev.length; j++) {
-            if (names.indexOf(prev[j]) === -1) {
-                root.triggerToast("BT DISCONNECTED" + (prev[j].length > 0 ? " · " + prev[j] : ""), (root.isDark ? "../icons/bt-ink-chalk.svg" : "../icons/bt-ink.svg"), root.barMutedColor, root.inkColor, 2200)
-                return
-            }
-        }
     }
     function triggerToast(label, iconPath, bgHex, fgHex, durMs, dateKey) {
         root.toastText = label
@@ -700,6 +676,14 @@ PlasmoidItem {
         }
     }
 
+    // The engine does not run a command it has already run, so number each one:
+    // otherwise going back to a level shown before leaves the old popup up.
+    property int osdSerial: 0
+    function runOsd(command) {
+        osdSerial += 1
+        osdRunner.connectSource("env SLAB_SEQ=" + osdSerial + " " + command)
+    }
+
     Plasma5Support.DataSource {
         id: osdRunner
         engine: "executable"
@@ -725,10 +709,32 @@ PlasmoidItem {
         target: volumeLoader.item
         ignoreUnknownSignals: true
         function onHudPulse() {
+            root.hudKind = "volume"
             if (root.hasFullscreenWindow) {
-                var pct = root.volMuted ? 0 : root.volPercent
-                osdRunner.connectSource("sh -c 'qdbus6 org.kde.plasmashell /org/kde/osdService org.kde.osdService.volumeChanged " + pct + " 100 2>/dev/null || qdbus-qt6 org.kde.plasmashell /org/kde/osdService org.kde.osdService.volumeChanged " + pct + " 100 2>/dev/null || qdbus org.kde.plasmashell /org/kde/osdService org.kde.osdService.volumeChanged " + pct + " 100'")
+                // read the bridge: root.volPercent has not caught up yet here
+                var pct = volumeLoader.item.muted ? 0 : volumeLoader.item.volumePercent
+                root.runOsd("sh -c 'qdbus6 org.kde.plasmashell /org/kde/osdService org.kde.osdService.volumeChanged " + pct + " 100 2>/dev/null || qdbus-qt6 org.kde.plasmashell /org/kde/osdService org.kde.osdService.volumeChanged " + pct + " 100 2>/dev/null || qdbus org.kde.plasmashell /org/kde/osdService org.kde.osdService.volumeChanged " + pct + " 100'")
             } else if (root.volumeHudEnabled) {
+                root.hudVisible = true
+                hudHideTimer.restart()
+            }
+        }
+    }
+    Loader {
+        id: brightnessLoader
+        active: true
+        asynchronous: false
+        source: Qt.resolvedUrl("BrightnessBridge.qml")
+    }
+    Connections {
+        target: brightnessLoader.item
+        ignoreUnknownSignals: true
+        function onHudPulse() {
+            root.hudKind = "brightness"
+            if (root.hasFullscreenWindow) {
+                // the island is covered, so use Plasma's own popup
+                root.runOsd("gdbus call --session --dest org.kde.plasmashell --object-path /org/kde/osdService --method org.kde.osdService.brightnessChanged " + brightnessLoader.item.percent)
+            } else {
                 root.hudVisible = true
                 hudHideTimer.restart()
             }
@@ -773,6 +779,7 @@ PlasmoidItem {
     }
 
     function textFieldHasFocus() {
+        if (timerEditing) return true
         if (typeof cityEditField !== "undefined" && cityEditField.activeFocus) return true
         if (typeof evTitleInput !== "undefined" && evTitleInput.activeFocus) return true
         if (typeof evTimeInput !== "undefined" && evTimeInput.activeFocus) return true
@@ -832,44 +839,8 @@ PlasmoidItem {
         }
     }
 
-    PlasmaNM.EnabledConnections {
-        id: nmEnabledConn
-        onWirelessEnabledChanged: {
-            if (root.connInitialized && nmEnabledConn.wirelessEnabled !== root.lastWifiEnabled) {
-                root.lastWifiEnabled = nmEnabledConn.wirelessEnabled
-                if (!nmEnabledConn.wirelessEnabled) {
-                    root.triggerToast("WI-FI OFF", (root.isDark ? "../icons/wifi-ink-chalk.svg" : "../icons/wifi-ink.svg"), root.barMutedColor, root.inkColor, 2200)
-                }
-            }
-        }
-    }
 
-    PlasmaNM.NetworkStatus {
-        id: nmNetStatus
-        onActiveConnectionsChanged: {
-            var isConn = String(nmNetStatus.activeConnections || "").indexOf("Connected") !== -1
-            if (root.connInitialized && isConn && !root.lastNetConnected) {
-                root.triggerToast("WI-FI CONNECTED", "../icons/wifi-ink.svg", root.signalYellow, root.inkColor, 2200)
-            }
-            root.lastNetConnected = isConn
-        }
-    }
 
-    Connections {
-        target: BluezQt.Manager
-        ignoreUnknownSignals: true
-        function onBluetoothOperationalChanged(op) {
-            var nowOp = Boolean(BluezQt.Manager.bluetoothOperational)
-            if (root.connInitialized && nowOp !== root.lastBtOperational) {
-                root.lastBtOperational = nowOp
-                if (nowOp) root.triggerToast("BT ON", "../icons/bt-ink.svg", root.skyAccent, root.inkColor, 2200)
-                else root.triggerToast("BT OFF", (root.isDark ? "../icons/bt-ink-chalk.svg" : "../icons/bt-ink.svg"), root.barMutedColor, root.inkColor, 2200)
-            }
-        }
-        function onConnectedDevicesChanged() {
-            root.syncBtConnectedToast()
-        }
-    }
 
     Plasma5Support.DataSource {
         id: camProbe
@@ -1018,10 +989,6 @@ PlasmoidItem {
         repeat: false
         onTriggered: {
             root.prevBatteryPct = root.batteryPercent
-            root.lastWifiEnabled = nmEnabledConn.wirelessEnabled
-            root.lastNetConnected = String(nmNetStatus.activeConnections || "").indexOf("Connected") !== -1
-            root.lastBtOperational = Boolean(BluezQt.Manager.bluetoothOperational)
-            root.lastBtConnectedNames = root.btConnectedNames().join("|")
             root.keysInitialized = true
             root.batInitialized = true
             root.connInitialized = true
@@ -1426,11 +1393,11 @@ PlasmoidItem {
                                     sourceSize.width: Math.round(16 * (Screen.devicePixelRatio || 1))
                                     sourceSize.height: Math.round(16 * (Screen.devicePixelRatio || 1))
                                     anchors.verticalCenter: parent.verticalCenter
-                                    source: Qt.resolvedUrl(root.volumeIconFile(root.volPercent, root.volMuted))
+                                    source: Qt.resolvedUrl(root.hudBright ? (root.isDark ? "../icons/weather-clear-day-chalk.svg" : "../icons/weather-clear-day-ink.svg") : root.volumeIconFile(root.volPercent, root.volMuted))
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: root.volMuted ? "MUTE" : "VOL"
+                                    text: root.hudBright ? "BRT" : (root.volMuted ? "MUTE" : "VOL")
                                     color: root.inkColor
                                     font.family: root.monoFont
                                     font.pixelSize: 10
@@ -1456,7 +1423,7 @@ PlasmoidItem {
                                             height: 12
                                             radius: 3
                                             shadow.size: 0
-                                            color: (!root.volMuted && Math.ceil(root.volPercent / 10) > index) ? (index >= 7 ? root.coralAccent : root.inkColor) : root.barMutedColor
+                                            color: (!root.hudMuted && Math.ceil(root.hudPercent / 10) > index) ? (index >= 7 ? root.coralAccent : root.inkColor) : root.barMutedColor
                                             Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
                                         }
                                     }
@@ -1466,7 +1433,7 @@ PlasmoidItem {
                             Text {
                                 Layout.alignment: Qt.AlignVCenter
                                 horizontalAlignment: Text.AlignRight
-                                text: root.volPercent + "%"
+                                text: root.hudPercent + "%"
                                 color: root.inkColor
                                 font.family: root.monoFont
                                 font.pixelSize: 12
@@ -3887,22 +3854,29 @@ PlasmoidItem {
                                 { label: "15m", sec: 900, sw: false },
                                 { label: "25m", sec: 1500, sw: false },
                                 { label: "45m", sec: 2700, sw: false },
+                                { label: "Custom", sec: -1, sw: false },
                                 { label: "Stopwatch", sec: 0, sw: true }
                             ]
                             SlabBox {
+                                id: presetChip
+                                readonly property bool isCustom: modelData.sec === -1
+                                property var field: null
+                                readonly property bool active: !modelData.sw && !root.stopwatchMode && root.timerSeconds > 0
+                                    && (isCustom ? [300, 900, 1500, 2700].indexOf(root.timerInitialSeconds) < 0 : root.timerInitialSeconds === modelData.sec)
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 radius: root.rCtrl
                                 shadowOffset: 2
-                                fillColor: (modelData.sw && root.stopwatchMode) ? (presetMouse.containsMouse ? root.lilacHoverTint : root.lilacAccent) : ((!modelData.sw && !root.stopwatchMode && root.timerInitialSeconds === modelData.sec && root.timerSeconds > 0) ? (presetMouse.containsMouse ? root.skyHoverTint : root.skyAccent) : (presetMouse.containsMouse ? root.selectionSoft : root.surfaceColor))
+                                fillColor: (modelData.sw && root.stopwatchMode) ? (presetMouse.containsMouse ? root.lilacHoverTint : root.lilacAccent) : (presetChip.active ? (presetMouse.containsMouse ? root.skyHoverTint : root.skyAccent) : (presetMouse.containsMouse ? root.selectionSoft : root.surfaceColor))
                                 borderColor: root.frameColor
                                 borderWidth: 1.5
                                 pressed: presetMouse.pressed
                                 hovered: presetMouse.containsMouse
                                 Text {
                                     anchors.centerIn: parent
-                                    text: modelData.label
-                                    color: ((modelData.sw && root.stopwatchMode) || (!modelData.sw && !root.stopwatchMode && root.timerInitialSeconds === modelData.sec && root.timerSeconds > 0)) ? root.cInkOnAccent : root.inkColor
+                                    visible: !(presetChip.isCustom && root.timerEditing)
+                                    text: (presetChip.isCustom && presetChip.active) ? Math.round(root.timerInitialSeconds / 60) + "m" : modelData.label
+                                    color: ((modelData.sw && root.stopwatchMode) || presetChip.active) ? root.cInkOnAccent : root.inkColor
                                     font.family: root.monoFont
                                     font.pixelSize: 10
                                     font.weight: Font.Bold
@@ -3914,9 +3888,38 @@ PlasmoidItem {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     onClicked: {
+                                        if (presetChip.isCustom) {
+                                            root.timerEditing = true
+                                            if (!presetChip.field) return
+                                            var last = Plasmoid.configuration.customTimerMinutes
+                                            presetChip.field.text = last > 0 ? String(last) : ""
+                                            presetChip.field.forceActiveFocus()
+                                            presetChip.field.selectAll()
+                                            return
+                                        }
+                                        root.timerEditing = false
                                         if (modelData.sw) root.startStopwatch()
                                         else root.startCountdown(modelData.sec)
                                     }
+                                }
+                                Loader { // only the Custom chip gets a text field
+                                    anchors.fill: parent
+                                    anchors.margins: 3
+                                    active: presetChip.isCustom
+                                    sourceComponent: QQC2.TextField {
+                                        visible: root.timerEditing
+                                        padding: 2
+                                        horizontalAlignment: TextInput.AlignHCenter
+                                        placeholderText: "min"
+                                        inputMethodHints: Qt.ImhDigitsOnly
+                                        validator: IntValidator { bottom: 1; top: 999 }
+                                        font.family: root.monoFont
+                                        font.pixelSize: 11
+                                        onAccepted: root.submitCustomTimer(text)
+                                        Keys.onEscapePressed: root.timerEditing = false
+                                        onActiveFocusChanged: if (!activeFocus) root.timerEditing = false
+                                    }
+                                    onLoaded: presetChip.field = item
                                 }
                             }
                         }

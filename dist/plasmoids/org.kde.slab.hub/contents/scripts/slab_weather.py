@@ -125,6 +125,7 @@ def _resolve_city(city: str) -> tuple[float, float, str]:
 
 
 def _resolve_auto_geo() -> tuple[float, float, str] | None:
+    return None  # disabled: would send the IP address to third parties
     cached = _read_json(GEO_CACHE)
     if cached and "lat" in cached and "lon" in cached and (time.time() - float(cached.get("ts", 0))) < 86400:
         try:

@@ -746,7 +746,7 @@ PlasmoidItem {
     fullRepresentation: Item {
         id: deckBody
         readonly property int targetW: 376
-        readonly property int targetH: 374
+        readonly property int targetH: 432
 
         width: targetW
         height: targetH
@@ -1104,20 +1104,20 @@ PlasmoidItem {
 
                         Item {
                             width: 356
-                            height: 312
+                            height: 370
                             clip: true
 
                             Item {
                                 x: 2
                                 y: 2
                                 width: 352
-                                height: 308
+                                height: 366
 
                                 Row {
                                     x: 0
                                     y: 0
                                     width: 704
-                                    height: 308
+                                    height: 366
                                 transform: Translate {
                                     x: root.subPage === 1 ? -352 : 0
                                     Behavior on x {
@@ -1131,7 +1131,7 @@ PlasmoidItem {
 
                                 Item {
                                     width: 352
-                                    height: 308
+                                    height: 366
                                     opacity: root.subPage === 0 ? 1.0 : 0.0
                                     Behavior on opacity {
                                         enabled: root.expanded && !root.opening
@@ -1140,7 +1140,7 @@ PlasmoidItem {
 
                                     Column {
                                         width: 352
-                                        height: 308
+                                        height: 366
                                         spacing: 0
 
                                         Row {
@@ -1568,9 +1568,61 @@ PlasmoidItem {
                                                     hoverEnabled: true
                                                     onClicked: {
                                                         root.expanded = false
-                                                        root.launchCommand("spectacle -r")
+                                                        root.launchCommand("env LD_LIBRARY_PATH=$HOME/.local/lib/spectacle-fps QT_SCALE_FACTOR_ROUNDING_POLICY=Round spectacle -r")
                                                     }
                                                 }
+                                            }
+                                        }
+
+                                        Item { width: 352; height: 8 }
+
+                                        SlabBox {
+                                            width: 352
+                                            height: 50
+                                            radius: root.rCard
+                                            shadowOffset: 2
+                                            fillColor: root.isDark ? (darkMouse.containsMouse ? root.coralOnHoverTint : root.coralColor) : (darkMouse.containsMouse ? root.coralOffHoverTint : root.surfaceColor)
+                                            borderColor: root.frameColor
+                                            borderWidth: root.isDark ? 2 : 1.5
+                                            pressed: darkMouse.pressed
+                                            hovered: darkMouse.containsMouse
+
+                                            SlabIcon {
+                                                x: 10
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: 18
+                                                height: 18
+                                                source: Qt.resolvedUrl(root.isDark ? "../icons/moon-toggle-ink.svg" : "../icons/sun-toggle-ink.svg")
+                                            }
+                                            Column {
+                                                x: 34
+                                                width: 306
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 1
+                                                    Text {
+                                                        width: 306
+                                                        text: "Dark Mode"
+                                                        color: root.isDark ? "#1C1B19" : root.inkColor
+                                                        font.family: root.uiFont
+                                                        font.pixelSize: 12
+                                                        font.weight: Font.Bold
+                                                        renderType: Text.NativeRendering
+                                                    }
+                                                    Text {
+                                                        width: 306
+                                                        text: root.themeSwitching ? "SWITCHING" : (root.isDark ? "ON" : "OFF")
+                                                        color: root.isDark ? "#1C1B19" : root.mutedInk
+                                                        font.family: root.monoFont
+                                                        font.pixelSize: 10
+                                                        font.weight: Font.Bold
+                                                        renderType: Text.NativeRendering
+                                                    }
+                                            }
+                                            MouseArea {
+                                                id: darkMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                onClicked: root.toggleThemeMode()
                                             }
                                         }
 
@@ -2012,7 +2064,7 @@ PlasmoidItem {
 
                                 Item {
                                     width: 352
-                                    height: 308
+                                    height: 366
                                     opacity: root.subPage === 1 ? 1.0 : 0.0
                                     Behavior on opacity {
                                         enabled: root.expanded && !root.opening

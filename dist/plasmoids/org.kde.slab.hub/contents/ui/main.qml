@@ -78,7 +78,7 @@ PlasmoidItem {
         id: shotDelayTimer
         interval: 220
         repeat: false
-        onTriggered: root.launchDetached("nohup spectacle -r >/dev/null 2>&1 &")
+        onTriggered: root.launchDetached("nohup env LD_LIBRARY_PATH=$HOME/.local/lib/spectacle-fps QT_SCALE_FACTOR_ROUNDING_POLICY=Round spectacle -r >/dev/null 2>&1 &")
     }
 
     Timer {

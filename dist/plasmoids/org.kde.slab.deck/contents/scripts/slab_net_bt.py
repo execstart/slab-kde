@@ -8,6 +8,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -521,7 +522,9 @@ def cmd_status() -> dict[str, Any]:
     wifi_en = wifi_available and _wifi_radio_enabled()
     wifi_ssid = ""
     wifi_sig = 0
-    if wifi_en:
+    if wifi_en and sys.platform.startswith("freebsd"):
+        wifi_ssid, wifi_sig = _wifi_current()
+    elif wifi_en:
         rc, out, _ = _nmcli(["dev", "wifi", "list", "--rescan", "no"], opts=["-t", "-f", "IN-USE,SSID,SIGNAL"], timeout=3.0)
         if rc == 0:
             for line in out.splitlines():
@@ -536,7 +539,9 @@ def cmd_status() -> dict[str, Any]:
 
     bt_avail, bt_en = _bt_state()
     bt_conn_names: list[str] = []
-    if bt_avail and bt_en:
+    if sys.platform.startswith("freebsd"):
+        bt_avail, bt_en, bt_conn_names = _fb.summary()
+    elif bt_avail and bt_en:
         _, out_conn, _ = _run(["bluetoothctl", "devices", "Connected"], timeout=2.5)
         bt_conn_names = [name for _, name in _parse_bt_devices(out_conn)]
 
@@ -778,6 +783,29 @@ def cmd_bt_connect(mac: str) -> dict[str, Any]:
 def cmd_bt_disconnect(mac: str) -> dict[str, Any]:
     rc, out, err = _run(["bluetoothctl", "disconnect", mac], timeout=6.0)
     return {"ok": rc == 0, "error": err or out}
+
+
+if sys.platform.startswith("freebsd"):
+    import freebsd_wifi as _fw
+
+    _wifi_iface, _wifi_available = _fw._wifi_iface, _fw._wifi_available
+    _wifi_radio_enabled, _wifi_current = _fw._wifi_radio_enabled, _fw._wifi_current
+    _wifi_networks, cmd_wifi_toggle = _fw._wifi_networks, _fw.cmd_wifi_toggle
+    cmd_wifi_connect, cmd_wifi_disconnect = _fw.cmd_wifi_connect, _fw.cmd_wifi_disconnect
+
+    def cmd_wifi_connect_prompt(ssid: str) -> dict[str, Any]:
+        return _fw.cmd_wifi_connect_prompt(ssid, _prompt_password)
+
+
+if sys.platform.startswith("freebsd"):
+    import freebsd_bt as _fb
+
+    _bt_state, _bt_devices_list = _fb._bt_state, _fb.devices
+    cmd_bt_toggle, cmd_bt_scan = _fb.toggle, _fb.scan
+    cmd_bt_connect, cmd_bt_disconnect = _fb.connect, _fb.disconnect
+
+    def cmd_bt_scan_stop() -> dict[str, Any]:
+        return {"ok": True, "error": ""}
 
 
 def main() -> int:

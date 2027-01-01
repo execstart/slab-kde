@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import pwd
 import shutil
 import socket
@@ -238,15 +239,8 @@ def get_meters() -> dict[str, Any]:
         t2, a2 = t3, a3
     _write_atomic(CPU_SAMPLE_CACHE, {"total": t2, "active": a2, "ts": time.time()})
 
-    mem_vals: dict[str, int] = {}
-    for ln in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
-        if ":" in ln:
-            k, rest = ln.split(":", 1)
-            parts = rest.strip().split()
-            if parts:
-                mem_vals[k.strip()] = int(parts[0])
-    mem_total = max(1, mem_vals.get("MemTotal", 1))
-    mem_avail = mem_vals.get("MemAvailable", mem_vals.get("MemFree", 0) + mem_vals.get("Buffers", 0) + mem_vals.get("Cached", 0))
+    mem_total, mem_avail = _read_mem_kib()
+    mem_total = max(1, mem_total)
     mem_used = max(0, mem_total - mem_avail)
     ram_pct = max(0, min(100, round((mem_used / mem_total) * 100)))
 
@@ -308,6 +302,73 @@ def _read_cpu_temp_c() -> float | None:
         except Exception:
             continue
     return None
+
+
+# --- FreeBSD replacements ---------------------------------------------------
+def _sysctl(name: str) -> str:
+    try:
+        return subprocess.run(["/sbin/sysctl", "-n", name], capture_output=True,
+                              text=True, timeout=2.0, check=False).stdout.strip()
+    except Exception:
+        return ""
+
+
+def _read_os_name() -> str:
+    return "FreeBSD " + _sysctl("kern.osrelease").split("-")[0]
+
+
+def _read_uptime() -> str:
+    m = re.search(r"sec = (\d+)", _sysctl("kern.boottime"))
+    mins = max(0, int(time.time()) - int(m.group(1))) // 60 if m else 0
+    hours, days = mins // 60, mins // 1440
+    if days:
+        return f"{days}d {hours % 24}h"
+    return f"{hours}h {mins % 60}m" if hours else f"{mins}m"
+
+
+def _read_desktop_version() -> str:
+    try:
+        out = subprocess.run(["plasmashell", "--version"], capture_output=True, text=True,
+                             timeout=4.0, check=False).stdout.split()
+        return "Plasma " + ".".join(out[-1].split(".")[:2])
+    except Exception:
+        return "Plasma 6"
+
+
+def _read_packages() -> tuple[int, str]:
+    try:
+        out = subprocess.run(["pkg", "query", "%n"], capture_output=True, text=True,
+                             timeout=6.0, check=False).stdout.split()
+        return len(out), f"{len(out):,} pkg"
+    except Exception:
+        return 0, "N/A"
+
+
+def _read_cpu_totals() -> tuple[int, int]:
+    nums = [int(x) for x in _sysctl("kern.cp_time").split()]  # user nice sys intr idle
+    return sum(nums), sum(nums) - nums[4]
+
+
+def _read_cpu_freq_ghz() -> float | None:
+    v = _sysctl("dev.cpu.0.freq")
+    return round(int(v) / 1000, 2) if v.isdigit() else None
+
+
+def _read_cpu_temp_c() -> float | None:
+    try:
+        return round(float(_sysctl("dev.cpu.0.temperature").rstrip("C")), 1)
+    except ValueError:
+        return None
+
+
+def _read_mem_kib() -> tuple[int, int]:
+    page = int(_sysctl("hw.pagesize") or 4096)
+    total = int(_sysctl("hw.physmem") or 1)
+    free = sum(int(_sysctl("vm.stats.vm." + n) or 0)
+               for n in ("v_free_count", "v_inactive_count", "v_laundry_count"))
+    arc = int(_sysctl("kstat.zfs.misc.arcstats.size") or 0)  # reclaimable cache
+    return total // 1024, min(total, free * page + arc) // 1024
+
 
 
 def main() -> int:
