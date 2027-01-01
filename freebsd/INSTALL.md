@@ -33,7 +33,7 @@ A port of [slab-kde](https://github.com/rohangadakh/slab-kde) (from commit
 
 Run inside the Plasma session, as your own user:
 
-    git clone -b freebsd https://github.com/YOUR-NAME/slab-kde
+    git clone -b freebsd https://github.com/execstart/slab-kde
     cd slab-kde
     ./freebsd/install.sh packages files build
     ./freebsd/install.sh system theme
