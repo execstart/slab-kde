@@ -34,5 +34,12 @@ ButtonMarginTop=5
 ButtonMarginTopMaximized=5
 PaddingTop=0
 PaddingLeft=0
-PaddingRight=4
-PaddingBottom=4
+PaddingRight=0
+PaddingBottom=0
+
+[Slabdeco]
+Title=#FFE066
+Ink=#6E675C
+Body=#181715
+InactiveTitle=#211F1C
+InactiveInk=#3E3A34

@@ -368,4 +368,48 @@
   <rect x="191" y="170" width="4" height="6" rx="0" ry="0" fill="#ff00ff" fill-opacity="0" shape-rendering="crispEdges" id="east-tab-hint-bottom-margin" inkscape:label="#east-tab-hint-bottom-margin"/>
   <rect x="197" y="170" width="10" height="4" rx="0" ry="0" fill="#ff00ff" fill-opacity="0" shape-rendering="crispEdges" id="east-tab-hint-left-margin" inkscape:label="#east-tab-hint-left-margin"/>
   <rect x="211" y="170" width="10" height="4" rx="0" ry="0" fill="#ff00ff" fill-opacity="0" shape-rendering="crispEdges" id="east-tab-hint-right-margin" inkscape:label="#east-tab-hint-right-margin"/>
+  <g id="slab-tab-topleft">
+    <rect x="10" y="26" width="12" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" stroke-opacity="0" shape-rendering="crispEdges"/>
+    <path transform="translate(10 26) scale(1 1)" d="M 2 12 V 12 A 10 10 0 0 1 12 2 H 12 V 12 Z" fill="#1C1B19"/>
+    <path transform="translate(10 26) scale(1 1)" d="M 4 12 V 12 A 8 8 0 0 1 12 4 H 12 V 12 Z" fill="#FBF7F0"/>
+  </g>
+  <g id="slab-tab-top">
+    <rect x="22" y="26" width="24" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" stroke-opacity="0" shape-rendering="crispEdges"/>
+    <rect x="22" y="28" width="24" height="10" fill="#1C1B19"/>
+    <rect x="22" y="30" width="24" height="8" fill="#FBF7F0"/>
+  </g>
+  <g id="slab-tab-topright">
+    <rect x="46" y="26" width="12" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" stroke-opacity="0" shape-rendering="crispEdges"/>
+    <path transform="translate(58 26) scale(-1 1)" d="M 2 12 V 12 A 10 10 0 0 1 12 2 H 12 V 12 Z" fill="#1C1B19"/>
+    <path transform="translate(58 26) scale(-1 1)" d="M 4 12 V 12 A 8 8 0 0 1 12 4 H 12 V 12 Z" fill="#FBF7F0"/>
+  </g>
+  <g id="slab-tab-left">
+    <rect x="10" y="38" width="12" height="20" rx="0" ry="0" fill="#000000" fill-opacity="0" stroke-opacity="0" shape-rendering="crispEdges"/>
+    <rect x="12" y="38" width="10" height="20" fill="#1C1B19"/>
+    <rect x="14" y="38" width="8" height="20" fill="#FBF7F0"/>
+  </g>
+  <g id="slab-tab-center">
+    <rect x="22" y="38" width="24" height="20" rx="0" ry="0" fill="#000000" fill-opacity="0" stroke-opacity="0" shape-rendering="crispEdges"/>
+    <rect x="22" y="38" width="24" height="20" fill="#FBF7F0"/>
+  </g>
+  <g id="slab-tab-right">
+    <rect x="46" y="38" width="12" height="20" rx="0" ry="0" fill="#000000" fill-opacity="0" stroke-opacity="0" shape-rendering="crispEdges"/>
+    <rect x="46" y="38" width="10" height="20" fill="#1C1B19"/>
+    <rect x="46" y="38" width="8" height="20" fill="#FBF7F0"/>
+  </g>
+  <g id="slab-tab-bottomleft">
+    <rect x="10" y="58" width="12" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" stroke-opacity="0" shape-rendering="crispEdges"/>
+    <path transform="translate(10 70) scale(1 -1)" d="M 2 12 V 12 A 10 10 0 0 1 12 2 H 12 V 12 Z" fill="#1C1B19"/>
+    <path transform="translate(10 70) scale(1 -1)" d="M 4 12 V 12 A 8 8 0 0 1 12 4 H 12 V 12 Z" fill="#FBF7F0"/>
+  </g>
+  <g id="slab-tab-bottom">
+    <rect x="22" y="58" width="24" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" stroke-opacity="0" shape-rendering="crispEdges"/>
+    <rect x="22" y="58" width="24" height="10" fill="#1C1B19"/>
+    <rect x="22" y="58" width="24" height="8" fill="#FBF7F0"/>
+  </g>
+  <g id="slab-tab-bottomright">
+    <rect x="46" y="58" width="12" height="12" rx="0" ry="0" fill="#000000" fill-opacity="0" stroke-opacity="0" shape-rendering="crispEdges"/>
+    <path transform="translate(58 70) scale(-1 -1)" d="M 2 12 V 12 A 10 10 0 0 1 12 2 H 12 V 12 Z" fill="#1C1B19"/>
+    <path transform="translate(58 70) scale(-1 -1)" d="M 4 12 V 12 A 8 8 0 0 1 12 4 H 12 V 12 Z" fill="#FBF7F0"/>
+  </g>
 </svg>
