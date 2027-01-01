@@ -4,6 +4,8 @@
         "Name": "Slab"
     },
     "org.kde.kdecoration3": {
-        "blur": false
+        "blur": false,
+        "defaultTheme": "slab-coral",
+        "themes": true
     }
 }
