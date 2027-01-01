@@ -2,7 +2,7 @@
     "KPackageStructure": "KWin/Effect",
     "KPlugin": {
         "Category": "Appearance",
-        "Description": "Slide the top panel out and in when a fullscreen window covers or uncovers it",
+        "Description": "Show the top panel and the dock sliding when a fullscreen window covers them",
         "EnabledByDefault": false,
         "Icon": "preferences-system-windows-effect-fullscreen",
         "Id": "slab-panel-fullscreen",

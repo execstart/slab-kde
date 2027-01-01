@@ -37,6 +37,11 @@ rep('''        onTriggered: root.touchingWindow = !KWindowSystem.showingDesktop 
     }
 ''', '''        onTriggered: {
             const touching = !KWindowSystem.showingDesktop && root.touchingWindowDirect
+            // A window that only left fullscreen: KWin slides the dock in by itself
+            // then, and a second slide from here would throw it out again.
+            const leftFullScreen = !touching && root.slabFullScreenWindow !== ""
+                && root.slabFullScreenWindow === root.slabActiveWindow()
+            root.slabFullScreenWindow = touching && root.slabActiveIsFullScreen() ? root.slabActiveWindow() : ""
             if (touching && root.slabPinned && !desktopSwitchTimer.running) {
                 return // slabUnpin() decides once the preview is gone
             }
@@ -48,7 +53,7 @@ rep('''        onTriggered: root.touchingWindow = !KWindowSystem.showingDesktop 
             }
             if (touching !== root.touchingWindow && desktopSwitchTimer.running
                     && panel.visibilityMode === Panel.DodgeWindows && root.bottomEdge
-                    && (touching || !root.slabHeld())) { // no slide-in for a dock already showing
+                    && (touching || (!leftFullScreen && !root.slabHeld()))) { // no slide-in for a dock already showing
                 slabSlideIn.stop()
                 slabSlideOut.stop()
                 slabRise.stop()
@@ -72,6 +77,15 @@ rep('''        onTriggered: root.touchingWindow = !KWindowSystem.showingDesktop 
     // Is the dock showing although a window touches it? Same rule as Plasma's
     // PanelView::restoreAutoHide(): pointer on it, or one of its previews open.
     property real slabLastHeld: 0
+    property string slabFullScreenWindow: ""
+    function slabActiveWindow() {
+        const task = focusModel.activeTask
+        return task.valid ? String(focusModel.data(task, TaskManager.AbstractTasksModel.WinIdList)) : ""
+    }
+    function slabActiveIsFullScreen() {
+        const task = focusModel.activeTask
+        return task.valid && focusModel.data(task, TaskManager.AbstractTasksModel.IsFullScreen) === true
+    }
     function slabPreviewOpen(item) {
         if (item.toolTipOpen === true) {
             return true
