@@ -69,6 +69,9 @@ PlasmoidItem {
     property int subPage: 0
     property bool powerDrawerOpen: false
     property bool opening: false
+    // Even gaps in the 352 px header row. The buttons' 2 px shadow is invisible on
+    // dark paper (so it counts as gap) but reads as part of the button on light.
+    readonly property int headerGap: isDark ? 4 : 5
     property int inboxTick: 0
     property int updateCount: 0
 
@@ -994,7 +997,7 @@ PlasmoidItem {
                                     radius: root.rCard
                                     shadowOffset: 2
                                     fillColor: root.isDark ? (themeToggleMouse.containsMouse ? "#DFC4FA" : "#CFA8F5") : (themeToggleMouse.containsMouse ? "#FFE066" : "#FFF3BF")
-                                    borderColor: "#1C1B19"
+                                    borderColor: root.isDark ? root.frameColor : "#1C1B19"
                                     borderWidth: 2
                                     pressed: themeToggleMouse.pressed
                                     hovered: themeToggleMouse.containsMouse
@@ -1012,7 +1015,7 @@ PlasmoidItem {
                                     }
                                 }
 
-                                Item { width: 6; height: 1 }
+                                Item { width: root.headerGap; height: 1 }
 
                                 SlabBox {
                                     width: 32
@@ -1038,7 +1041,7 @@ PlasmoidItem {
                                     }
                                 }
 
-                                Item { width: 6; height: 1 }
+                                Item { width: root.headerGap; height: 1 }
 
                                 SlabBox {
                                     width: 32
@@ -1064,11 +1067,11 @@ PlasmoidItem {
                                     }
                                 }
 
-                                Item { visible: root.hasBat; width: 6; height: 1 }
+                                Item { visible: root.hasBat; width: root.headerGap; height: 1 }
 
                                 SlabBox {
                                     visible: root.hasBat
-                                    width: 64
+                                    width: root.isDark ? 64 : 62
                                     height: 32
                                     radius: root.rCard
                                     shadowOffset: 0
