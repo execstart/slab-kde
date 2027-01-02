@@ -37,10 +37,11 @@ rep('''        onTriggered: root.touchingWindow = !KWindowSystem.showingDesktop 
     }
 ''', '''        onTriggered: {
             const touching = !KWindowSystem.showingDesktop && root.touchingWindowDirect
-            // A window that only left fullscreen: KWin slides the dock in by itself
+            // A window that left fullscreen or was closed: KWin slides the dock in by itself
             // then, and a second slide from here would throw it out again.
             const leftFullScreen = !touching && root.slabFullScreenWindow !== ""
-                && root.slabFullScreenWindow === root.slabActiveWindow()
+                && (root.slabFullScreenWindow === root.slabActiveWindow()
+                    || !root.slabWindowExists(root.slabFullScreenWindow))
             root.slabFullScreenWindow = touching && root.slabActiveIsFullScreen() ? root.slabActiveWindow() : ""
             if (touching && root.slabPinned && !desktopSwitchTimer.running) {
                 return // slabUnpin() decides once the preview is gone
@@ -81,6 +82,18 @@ rep('''        onTriggered: root.touchingWindow = !KWindowSystem.showingDesktop 
     function slabActiveWindow() {
         const task = focusModel.activeTask
         return task.valid ? String(focusModel.data(task, TaskManager.AbstractTasksModel.WinIdList)) : ""
+    }
+    TaskManager.TasksModel { // every window, on all desktops
+        id: everyWindowModel
+        groupMode: TaskManager.TasksModel.GroupDisabled
+    }
+    function slabWindowExists(id) {
+        for (let i = 0; i < everyWindowModel.count; i++) {
+            if (String(everyWindowModel.data(everyWindowModel.makeModelIndex(i), TaskManager.AbstractTasksModel.WinIdList)) === id) {
+                return true
+            }
+        }
+        return false
     }
     function slabActiveIsFullScreen() {
         const task = focusModel.activeTask

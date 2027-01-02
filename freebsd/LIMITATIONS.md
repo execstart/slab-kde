@@ -13,7 +13,7 @@
 | Login screen does not follow `slab-theme` without passwordless `sed`. | Set it in System Settings > Login Screen. |
 | IP-based weather location is off (it would send your address to a third party). | Set your city in the island and hub widget settings. |
 | On-screen keyboard types with the US layout only. | No fix yet. |
-| No screen auto-rotation. | No fix yet; rotate in System Settings. |
+| Screen auto-rotation is not part of this theme. | On the X13 Yoga Gen 2 install it from [freebsd-x13yoga-fixes](https://github.com/execstart/freebsd-x13yoga-fixes/tree/main/input/auto-rotation). Other machines need their own sensor driver. |
 | Light look wants the Hackneyed-Dark cursor. | Install it if you like; otherwise Breeze is used. |
 | Upstream's KWin scripts and GTK styling are not installed by this port. | Install by hand from `dist/kwin` and `dist/gtk` (untested on FreeBSD). |
 | Layout was made for a 1536x960 logical screen (1920x1200 at 125%). | Drag the desktop widgets where you want them. |
