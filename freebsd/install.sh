@@ -29,7 +29,12 @@ home_copy() { # folder laid out like $HOME; @HOME@ is replaced
 restart_plasma() {
 	kquitapp6 plasmashell
 	sleep 3
-	daemon -f kstart plasmashell
+	# apps opened from the panel inherit its environment: login shell, home folder
+	(
+		for v in $(env | sed -nE 's/^(CLAUDE[A-Za-z0-9_]*|AI_AGENT|GIT_EDITOR|NoDefaultCurrentDirectoryInExePath|SHLVL|OLDPWD)=.*/\1/p'); do unset "$v"; done
+		SHELL=$(getent passwd "$(id -un)" | cut -d: -f7); export SHELL
+		cd "$HOME" && daemon -f kstart plasmashell
+	)
 	sleep 6
 }
 

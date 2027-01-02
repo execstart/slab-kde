@@ -1,6 +1,12 @@
 #!/bin/sh
 # Switch between the Slab looks.
 # Usage: slab-theme coral|coral-dark|light|dark
+# Apps opened from the panel inherit this environment: use the login shell and
+# home folder, and drop leftovers, whatever terminal or tool this was run from.
+for v in $(env | sed -nE 's/^(CLAUDE[A-Za-z0-9_]*|AI_AGENT|GIT_EDITOR|NoDefaultCurrentDirectoryInExePath|SHLVL|OLDPWD)=.*/\1/p'); do unset "$v"; done
+SHELL=$(getent passwd "$(id -un)" | cut -d: -f7); export SHELL
+cd "$HOME" || exit 1
+
 data=$HOME/.local/share/slab-freebsd
 changeicons=$(ls /usr/local/lib/libexec/plasma-changeicons /usr/local/libexec/plasma-changeicons 2>/dev/null | head -1)
 
