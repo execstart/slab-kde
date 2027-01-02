@@ -82,6 +82,8 @@ build() {
 	cmake_build "$F/src/slabdeco" slabdeco
 	doas install -o root -g wheel -m 555 "$T/slabdeco/plugins/org.kde.kdecoration3/org.slab.frame.so" \
 	    /usr/local/lib/qt6/plugins/org.kde.kdecoration3/
+	# your own list of app colours is never overwritten
+	[ -f "$HOME/.config/slabframerc" ] || cp "$F/src/slabdeco/slabframerc" "$HOME/.config/slabframerc"
 	echo "build: done"
 }
 

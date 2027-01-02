@@ -66,6 +66,14 @@ Log out and back in.
     slab-theme coral | coral-dark | light | dark
     doas python3 -I freebsd/src/dock/apply.py 250 0   # dock slide time and delay in ms
 
+**Dark apps in the light theme:** apps that draw their own dark content (mpv,
+Aeri) show a thin light line inside the window frame. Give them a colour in
+`~/.config/slabframerc`:
+
+    qdbus6 org.kde.KWin /KWin queryWindowInfo | grep resourceClass   # then click the window
+    # add a line NAME=#RRGGBB under [Inside], then:
+    qdbus6 org.kde.KWin /KWin reconfigure
+
 The Dark Mode tile in quick settings switches between Coral and Coral Dark.
 Ghostty follows the light/dark setting by itself.
 

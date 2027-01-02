@@ -1,0 +1,8 @@
+# Colour of the thin strip inside the window frame, for applications whose content
+# does not follow the theme. Name: the window class (see KWin's window rules, or
+# right-click the title bar > More Actions > Configure Special Application Settings).
+# After a change: qdbus6 org.kde.KWin /KWin reconfigure
+[Inside]
+mpv=#000000
+# Aeri
+ytm-rs=#181B1F

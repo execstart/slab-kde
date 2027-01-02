@@ -2,6 +2,8 @@
 // frame is the same on all sides at any window size and any display scale.
 // Colours and button art come from the Aurorae theme folder of the same name
 // (~/.local/share/aurorae/themes/<name>), group [Slabdeco] of <name>rc.
+// Applications that do not follow the theme can get their own colour for the strip
+// inside the frame: ~/.config/slabframerc, group [Inside], lines "class=#rrggbb".
 #include <KConfig>
 #include <KConfigGroup>
 #include <KDecoration3/DecoratedWindow>
@@ -68,6 +70,8 @@ public:
 
 private:
     void relayout();
+    void readAppColour();
+    QColor m_appBody;
     QString m_dir;
     Colours m_active, m_inactive;
     DecorationButtonGroup *m_left = nullptr;
@@ -190,6 +194,7 @@ bool Slab::init()
     m_right = new DecorationButtonGroup(DecorationButtonGroup::Position::Right, this, creator);
 
     setOpaque(false); // rounded corners
+    readAppColour();
 
     const auto w = window();
     auto again = [this] {
@@ -200,7 +205,10 @@ bool Slab::init()
     connect(w, &DecoratedWindow::shadedChanged, this, again);
     connect(w, &DecoratedWindow::nextScaleChanged, this, again);
     connect(w, &DecoratedWindow::scaleChanged, this, again);
-    connect(settings().get(), &DecorationSettings::reconfigured, this, again);
+    connect(settings().get(), &DecorationSettings::reconfigured, this, [this] {
+        readAppColour();
+        relayout();
+    });
     auto repaint = [this] {
         update();
     };
@@ -215,6 +223,21 @@ bool Slab::init()
     }
     relayout();
     return true;
+}
+
+void Slab::readAppColour()
+{
+    m_appBody = QColor();
+    const KConfig config(QStringLiteral("slabframerc"), KConfig::SimpleConfig);
+    const KConfigGroup group = config.group(QStringLiteral("Inside"));
+    const QStringList names = window()->windowClass().split(u' ', Qt::SkipEmptyParts); // name and class
+    for (const QString &name : names) {
+        const QColor colour(group.readEntry(name, QString()));
+        if (colour.isValid()) {
+            m_appBody = colour;
+            return;
+        }
+    }
 }
 
 void Slab::relayout()
@@ -267,7 +290,7 @@ void Slab::paint(QPainter *painter, const QRectF &repaintArea)
     outline.addRoundedRect(outer, radius, radius);
     inside.addRoundedRect(inner, qMax(0, radius - line), qMax(0, radius - line));
 
-    painter->fillPath(inside, c.body);
+    painter->fillPath(inside, m_appBody.isValid() ? m_appBody : c.body);
     painter->save();
     painter->setClipRect(QRectF(0, 0, outer.width(), top));
     painter->fillPath(inside, c.title);
